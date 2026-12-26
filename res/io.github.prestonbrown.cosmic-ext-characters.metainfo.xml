@@ -6,7 +6,7 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>Characters</name>
-  <summary>An emoji and symbols picker for the COSMIC™ desktop</summary>
+  <summary>Emoji and symbols without googling</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>
@@ -14,18 +14,20 @@
 
   <description>
     <p>
-      Opens a small popup over the window you are in. Type a few letters of an
-      emoji's name, press Enter, and it goes into the app you were typing in.
-      A small service stays running, so the popup is on screen as soon as you
-      press the key.
+      Quickly insert emoji, currency symbols and accented or special characters without googling
+      for one to copy and paste.
+    </p>
+    <p>
+      A small popup opens over the window you are in. Type a few letters of an emoji's name,
+      press Enter, and it goes into the app you were typing in.
     </p>
     <ul>
       <li>Searches names, keywords and the codes GitHub and Slack use, such as :+1:</li>
       <li>Ten categories, with frequently used emoji first</li>
       <li>A default skin tone, and a tone of its own for any single emoji</li>
       <li>Symbols by Unicode name or code, and a viewer window with favorites</li>
-      <li>Puts the emoji into the app you were typing in, or copies it</li>
-      <li>One command binds Super+; and another undoes it</li>
+      <li>Copies instead where an app cannot take the emoji directly</li>
+      <li>Super+; opens it, set up with one click</li>
     </ul>
     <p>
       It makes no network connections.
@@ -65,6 +67,7 @@
   </supports>
 
   <provides>
+    <id>com.system76.CosmicApplication</id>
     <binary>cosmic-ext-characters</binary>
   </provides>
 
