@@ -34,6 +34,7 @@ W, H = 1100, 720
 AT, SIZE = NESTED_AT if NESTED else ((0, 0), (W, H))
 
 work = tempfile.mkdtemp(prefix=APP_NAME + "-menus.")
+app = None
 procs = []
 failures = []
 
@@ -137,6 +138,20 @@ def choose(w):
     check(missed == 0, f"a menu opens after an entry was chosen ({missed} of {N} missing)")
 
 
+def double(w):
+    """Two clicks on an entry: the second can reach the menu while it closes."""
+    for i in range(N):
+        w.click(VIEW)
+        w.move(ABOUT)
+        # Both clicks in one go, or the second comes too late to find the menu.
+        w.send("down", "up", "down", "up", "wait 0.3")
+        if app.poll() is not None:
+            break
+        w.escape()
+        w.escape()
+    check(app.poll() is None, f"the app survives a double click on an entry ({i + 1} of {N} tried)")
+
+
 def escape(w):
     missed = left = 0
     for i in range(N):
@@ -194,6 +209,7 @@ def nested(env, outer):
 
 
 def main():
+    global app
     if not os.access(BIN, os.X_OK):
         sys.exit(f"build first: {BIN} is missing")
     for d in ("home", "config", "data", "cache", "state", "run"):
@@ -232,6 +248,9 @@ def main():
             w.click(INSIDE)
         return
     choose(w)
+    double(w)
+    if app.poll() is not None:
+        return
     escape(w)
     if NESTED:
         outside(w)
