@@ -72,6 +72,11 @@
   </provides>
 
   <releases>
+    <release version="0.1.2" date="2026-12-26">
+      <description>
+        <p>Double-clicking an entry in a menu no longer closes the app.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-26">
       <description>
         <ul>

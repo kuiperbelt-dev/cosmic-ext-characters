@@ -1,5 +1,9 @@
 # Characters changelog
 
+## 0.1.2 (2026-12-26)
+
+- Double-clicking an entry in a menu no longer closes the app.
+
 ## 0.1.1 (2026-12-26)
 
 - Set up Super+; with a click: a notification offers it the first time, and the character viewer
