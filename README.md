@@ -1,86 +1,98 @@
+<img src="https://kuiperbelt.dev/img/app-characters.svg" alt="" width="96" align="right">
+
 # Characters
 
-An emoji and symbols picker for the COSMIC desktop. A small popup opens over the window you are
-in; type a few letters of a name, press Enter, and the emoji lands where you were typing.
+Quickly insert emoji, currency symbols and accented or special characters without googling for one to copy and paste.
 
-![The popup, with frequently used emoji first](docs/images/popup.png)
+[Manual](docs/MANUAL.md) · [kuiperbelt.dev/characters](https://kuiperbelt.dev/characters/) · [What's new](CHANGELOG.md)
 
-## What it does
+![The popup with heart typed in and the red heart selected](docs/images/search.png)
 
-- Searches emoji by name and keyword, and by the codes GitHub and Slack use (`:+1:`, `:tada:`,
-  `flag us`).
-- Lists ten categories along the bottom, with the emoji you use most first.
-- Offers a default skin tone, and a tone of its own for any single emoji: right-click it, hold it,
-  or press the Menu key.
-- Lists symbols too, by Unicode name (`arrow`, `euro`) or code (`U+2665`).
-- Puts the emoji into the app you were typing in, without touching the clipboard. Where an app
-  cannot take it that way, it is copied and a note says so. "Insert into the app" can be switched
-  off, to only copy.
-- Can open beside the text cursor instead of over the window (View > Settings… in the viewer; off
-  at first).
-- Has a character viewer window with symbol sets, every named Unicode character, favorites and
-  recents.
-
-The [manual](docs/MANUAL.md) covers each of these.
+If you miss Control+Command+Space from a Mac, this does the same job on COSMIC. There's also a character viewer with every named Unicode character, for when you need something rare.
 
 ## Install
 
-Download the `.deb` from the
-[releases page](https://github.com/prestonbrown/cosmic-ext-characters/releases), then:
+Add my package source once, and you get updates with the rest of your system:
 
 ```sh
-sudo apt install ./cosmic-ext-characters_*.deb
+curl -LO https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
+sudo apt install ./kuiperbelt-archive.deb
+sudo apt update
+sudo apt install cosmic-ext-characters
 ```
 
-The package is built for x86_64 on Ubuntu 24.04, and also installs on Debian 13.
+After that all my apps are in COSMIC Store too.
 
-A notification asks to open Characters with Super+; (Super is the Windows key). Click it, then
-**Set up**. The same switch is in the character viewer under **View > Settings…**. From a
-terminal, `cosmic-ext-characters keys install` does it too.
-
-If you see no notification, open Characters from the app library.
-
-## Keys
-
-In the popup: Enter inserts and closes, Shift+Enter inserts and stays open, Ctrl+C copies,
-Ctrl+E opens the viewer, Escape closes. Ctrl+? lists every key, in the popup and in the viewer.
-
-## Where your data is
-
-- `~/.local/state/cosmic-ext-characters/`: what you picked (`picks.tsv`), viewer favorites
-  (`favorites.txt`) and the record `keys remove` uses.
-- `~/.config/cosmic/io.github.prestonbrown.cosmic-ext-characters/`: skin tones, where the
-  popup opens, and whether to insert or only copy.
-
-## What it connects to
-
-Nothing on the network. Where an app does not take the emoji directly, Characters copies it. The links under
-View > About Characters… open in your browser.
-
-## Limits
-
-- Search words are English.
-- Two-person emoji have no skin tone choice.
-- With a Noto Color Emoji older than 2.051, as on Ubuntu 24.04, the newest few emoji are left out.
-- The viewer has no CJK ideographs or Hangul syllables, and does not insert into other windows.
-
-## Building
+If you'd rather not add it, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-characters/releases), open a terminal in the folder it's in, and run:
 
 ```sh
-cargo build --release
-just test
+sudo apt install ./cosmic-ext-characters_*_amd64.deb
 ```
 
-Needs a current stable Rust, `just`, `pkg-config`, the libwayland and libxkbcommon development
-files, and the Noto Color Emoji font. The tests also need `dbus-daemon`, and check the emoji list
-against Noto Color Emoji 2.051.
+It's for Pop!_OS, Ubuntu 24.04 or newer, and Debian 13, on 64-bit Intel and AMD processors. Characters needs COSMIC.
 
-`just package` builds a `.deb` from your checkout.
+## First steps
 
-Emoji data comes from Unicode and CLDR, shortcodes from
-[gemoji](https://github.com/github/gemoji) and [emoji-data](https://github.com/iamcal/emoji-data);
-`tools/gen-emoji.py` and `tools/gen-aliases.py` rebuild the tables.
+Open Characters from the app library and click **Set up** in the line at the bottom. From then on Super+; opens it over the window you're in.
+
+Type a few letters, like `heart`, and press Enter. The emoji lands where you were typing. The codes from GitHub and Slack work too, like `:tada:`, and so do `euro` and `e with accent`.
+
+| Key | Does |
+|---|---|
+| Enter | Insert and close |
+| Shift+Enter | Insert and stay open |
+| Ctrl+C | Copy only |
+| Ctrl+T | Skin tone |
+| Ctrl+E | The character viewer |
+| Ctrl+? | All keys |
+
+For the skin tone of one emoji, right-click it. The popup can also open right beside the text cursor; switch that on under **View > Settings…** in the character viewer.
+
+## Known limits
+
+- Some apps can't take an emoji this way. It's copied instead, a note tells you, and you paste it with Ctrl+V.
+- On Ubuntu 24.04 the newest few emoji are missing, because its emoji font is older.
+- Emoji with two people have no skin tones.
+- The character viewer copies characters but doesn't insert them. It leaves out Chinese characters and Korean syllables.
+- Search words are English, and so is the app.
+
+## Privacy and files
+
+Characters doesn't collect anything and makes no network connections. What you insert into a password field is not remembered.
+
+| Where | What |
+|---|---|
+| `~/.config/cosmic/io.github.prestonbrown.cosmic-ext-characters/` | Settings and skin tones |
+| `~/.local/state/cosmic-ext-characters/` | The emoji you use most, and your favorites |
+
+To remove Characters, run `cosmic-ext-characters keys remove` first, so Super+; does again what it did before. Then `sudo apt remove cosmic-ext-characters`.
+
+## Build it yourself
+
+You need a current stable [Rust](https://rustup.rs) and these packages:
+
+```sh
+sudo apt install build-essential just pkg-config libxkbcommon-dev libwayland-dev fonts-noto-color-emoji
+git clone https://github.com/kuiperbelt-dev/cosmic-ext-characters
+cd cosmic-ext-characters
+just build-release
+sudo just install
+```
+
+`tools/build-deb.sh` makes the `.deb`. Run it on Ubuntu 24.04 with Rust installed; it gets the rest with `apt`.
+
+## Feedback and contributing
+
+My apps don't phone home, so I only know what you tell me. What broke, what's missing, what gets on your nerves? [Send feedback](https://kuiperbelt.dev/feedback/) or open an [issue](https://github.com/kuiperbelt-dev/cosmic-ext-characters/issues). Tell me if you like something, too.
+
+If you like to tinker, it's all here. Take Characters apart, build your own version, send me a pull request. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside.
 
 ## License
 
-GPL-3.0-or-later. Third-party licenses are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
+[GPL-3.0-or-later](LICENSE). [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything built into it.
+
+The emoji data comes from Unicode and CLDR, and the short codes from [gemoji](https://github.com/github/gemoji) and [emoji-data](https://github.com/iamcal/emoji-data).
+
+COSMIC is a trademark of System76, Inc. Characters is an independent project and is not affiliated with or endorsed by System76.
+
+This project was written with substantial help from AI coding tools, and reviewed and tested by a human.
