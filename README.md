@@ -33,9 +33,9 @@ It's for Pop!_OS, Ubuntu 24.04 or newer, and Debian 13, on 64-bit Intel and AMD 
 
 ## First steps
 
-Open Characters from the app library and click **Set up** in the line at the bottom. From then on Super+; opens it over the window you're in.
+The first time Characters starts, a notification asks about Super+;. Click it, then click **Set up** at the top of the character viewer. From then on Super+; opens Characters over the window you're in. No notification? Open Characters from the app library and press Ctrl+E to get to the character viewer.
 
-Type a few letters, like `heart`, and press Enter. The emoji lands where you were typing. The codes from GitHub and Slack work too, like `:tada:`, and so do `euro` and `e with accent`.
+Type a few letters, like `heart`, and press Enter. The emoji lands where you were typing. The codes from GitHub and Slack work too, like `:tada:`, and so does `euro`.
 
 | Key | Does |
 |---|---|
