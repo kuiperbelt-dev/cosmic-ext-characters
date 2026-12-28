@@ -13,6 +13,7 @@
 mod say;
 mod app;
 mod caret;
+mod carried;
 mod clip;
 mod drawable;
 mod fl;
@@ -25,7 +26,6 @@ mod keys_offer;
 mod layout;
 mod leave;
 mod memory;
-mod menus;
 mod model;
 mod recents;
 mod settings;
@@ -41,7 +41,7 @@ use ipc::{Command, now_us};
 
 /// The display name, in one place: the window title, the toast and the messages.
 pub const NAME: &str = "Characters";
-pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-characters";
+pub const APP_ID: &str = "dev.kuiperbelt.Characters";
 
 const USAGE: &str = "usage: cosmic-ext-characters serve | toggle | show | hide | quit | viewer [--search TEXT] | keys install|remove|status | --version";
 
@@ -60,6 +60,11 @@ pub fn restore_default_sigchld() {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Before anything reads or makes a settings folder.
+    if !carried::take_over(&args) {
+        log("starting at login is turned off");
+        return;
+    }
     let result: Result<(), Box<dyn std::error::Error>> = match args.first().map(String::as_str) {
         Some("serve") => serve(),
         Some("toggle") => send(Command::Toggle { sent_us: now_us() }, true).map_err(Into::into),

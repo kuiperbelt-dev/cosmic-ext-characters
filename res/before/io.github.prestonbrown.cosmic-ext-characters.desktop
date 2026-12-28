@@ -1,0 +1,10 @@
+# The app under its ID up to version 0.1.1, for what still names it: a pin in the dock.
+# No StartupWMClass: this entry offers itself nowhere. Goes away with version 0.1.4.
+[Desktop Entry]
+Type=Application
+Name=Characters
+Exec=cosmic-ext-characters toggle
+Icon=dev.kuiperbelt.Characters
+Terminal=false
+NoDisplay=true
+StartupNotify=false

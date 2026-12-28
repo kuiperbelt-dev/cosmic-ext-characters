@@ -2,12 +2,12 @@
 # Screenshots of the character viewer and of symbol search in the popup, dark and light, in a
 # headless vdesk desktop. Never touches the live desktop: own XDG folders, no real config.
 #
-#   tools/viewer-shots.sh [OUTDIR]     default target/shots
+#   tools/viewer-shots.sh [OUTDIR]     default target/shots; BIN=PATH runs another build
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/runtime-dir.sh
 . "$here/runtime-dir.sh"
-bin=$here/../target/release/cosmic-ext-characters
+bin=${BIN:-$here/../target/release/cosmic-ext-characters}
 out=${1:-$here/../target/shots}
 [ -x "$bin" ] || { echo "viewer-shots: no binary at $bin (cargo build --release)" >&2; exit 2; }
 command -v vdesk > /dev/null || { echo "viewer-shots: vdesk not installed" >&2; exit 2; }
@@ -35,6 +35,7 @@ for theme in ${THEMES:-dark light}; do
   setsid python3 -I "$here/vinput.py" "$outer" 1100 720 --listen "$work/vin.sock" > "$work/vin.log" 2>&1 < /dev/null &
   vin=$!
   for _ in $(seq 50); do [ -S "$work/vin.sock" ] && break; sleep 0.1; done
+  pointer() { python3 -I "$here/vclick.py" "$work/vin.sock" "$@"; }
   shot() { sleep 1.2; vdesk shot "$out/$1-$theme.png"; echo "$out/$1-$theme.png"; }
   # The popup: symbols follow the emoji results.
   env_run bash -c "'$bin' serve > '$work/log' 2>&1 & echo \$! > '$work/serve.pid'"
@@ -52,7 +53,12 @@ for theme in ${THEMES:-dark light}; do
   env_run bash -c "'$bin' viewer > '$work/viewer.log' 2>&1 & echo \$! > '$work/viewer.pid'"
   sleep 0.3
   confirm_runtime "$(cat "$work/viewer.pid")" "$work/run"
+  sleep 1.5
+  # The Arrows entry of the sidebar.
+  pointer "move 60 578" "wait 0.3" "down" "wait 0.08" "up" "wait 0.5" "move 1 719"
   shot viewer
+  # Back to the search field.
+  pointer "move 600 20" "wait 0.3" "down" "wait 0.08" "up" "wait 0.5" "move 1 719"
   vdesk type "e acute"; sleep 2; shot viewer-search
   vdesk key Down; vdesk key Down; shot viewer-search-selected
   # Two favorites and a copy, then the Favorites and Recent entries (the top of the sidebar).
@@ -67,6 +73,14 @@ for theme in ${THEMES:-dark light}; do
   python3 -I "$here/vclick.py" "$work/vin.sock" "move 100 116" "wait 0.3" "move 101 116" "down" "wait 0.08" "up" "wait 0.5"
   shot viewer-favorites
   vdesk sh wtype -M ctrl , -m ctrl; shot viewer-settings
+  kill "$(cat "$work/viewer.pid")" 2> /dev/null || true; sleep 0.5
+  # A first start, where no key is set up yet: the line that offers one.
+  rm -rf "$work/config/cosmic/dev.kuiperbelt.Characters" "$work/state"
+  env_run env -u CHARACTERS_NO_KEYS_OFFER bash -c "'$bin' viewer > '$work/viewer.log' 2>&1 & echo \$! > '$work/viewer.pid'"
+  sleep 0.3
+  confirm_runtime "$(cat "$work/viewer.pid")" "$work/run"
+  pointer "move 1 719"
+  shot key-line
   kill "$(cat "$work/viewer.pid")" 2> /dev/null || true; sleep 0.5
   stop_vinput
 done

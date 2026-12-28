@@ -4,6 +4,7 @@
 //! popup never loads any of this.
 
 mod app;
+mod entry;
 mod focus;
 mod fonts;
 mod key;

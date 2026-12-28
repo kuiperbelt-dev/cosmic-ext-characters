@@ -7,11 +7,13 @@
 #![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
 
 mod aliases;
+mod everyday;
 mod search;
 mod tables;
 pub mod unicode;
 mod unicode_tables;
 
+pub use everyday::everyday;
 pub use search::{Hit, search};
 
 /// One emoji's place in the blob.

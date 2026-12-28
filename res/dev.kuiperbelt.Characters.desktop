@@ -5,7 +5,9 @@ GenericName=Emoji and symbols picker
 Comment=Find an emoji and put it where you are typing
 Keywords=emoji;emoticon;symbol;character;smiley;
 Exec=cosmic-ext-characters toggle
-Icon=io.github.prestonbrown.cosmic-ext-characters
+Icon=dev.kuiperbelt.Characters
 Terminal=false
 Categories=Utility;
 StartupNotify=false
+# The window keeps being found by a pin made under the earlier ID.
+StartupWMClass=io.github.prestonbrown.cosmic-ext-characters

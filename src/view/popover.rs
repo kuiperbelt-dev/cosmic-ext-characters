@@ -6,7 +6,7 @@ use cosmic::widget::{self, container};
 use cosmic::{Element, Theme};
 
 use super::{Palette, emoji_text, fill, selected_look, tinted, tone_hand};
-use crate::app::{Chooser, KEYS, MenuRow, Message, Popup, TONES, Target};
+use crate::app::{Chooser, KEYS, MenuRow, Message, OfferAction, Popup, TONES, Target};
 use crate::fl;
 use crate::fl::tone_name;
 use crate::{keymap, layout};
@@ -118,6 +118,7 @@ fn body<'a>(pal: Palette, p: &'a Popup, chooser: &'a Chooser) -> Element<'a, Mes
             MenuRow::ResetTones => (fl!("tone-reset"), Message::ResetTones),
             MenuRow::Insert => (fl!("insert-on"), Message::SetCopyOnly(!p.config.copy_only)),
             MenuRow::Shortcuts => (fl!("keys-title"), Message::ToggleHelp),
+            MenuRow::SetKey => (fl!("keys-offer-popup"), Message::Offer(OfferAction::SetUp)),
         };
         let focused = chooser.focus == TONES + i;
         let label = widget::text::body(label);

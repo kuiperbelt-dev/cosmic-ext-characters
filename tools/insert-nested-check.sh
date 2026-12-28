@@ -80,7 +80,7 @@ bg() {
 }
 
 flag=$(printf '\U0001F1FA\U0001F1F8')
-cfg=$work/config/cosmic/io.github.prestonbrown.cosmic-ext-characters/v1
+cfg=$work/config/cosmic/dev.kuiperbelt.Characters/v1
 open() {
   printf '%s\t9\t%s\n' "$flag" "$(date +%s)" > "$work/state/cosmic-ext-characters/picks.tsv"
   "${inner[@]}" "$bin" show
@@ -245,8 +245,8 @@ fi
 # Prattle is an input method that puts text into the field for others.
 if [ -n "${PRATTLE:-}" ]; then
   # Prattle takes the input method only when dictation is switched on and its models are there, by size.
-  mkdir -p "$work/config/cosmic/io.github.prestonbrown.cosmic_ext_prattle/v1" "$work/data/cosmic-ext-prattle/models"
-  echo true > "$work/config/cosmic/io.github.prestonbrown.cosmic_ext_prattle/v1/enabled"
+  mkdir -p "$work/config/cosmic/dev.kuiperbelt.Prattle/v1" "$work/data/cosmic-ext-prattle/models"
+  echo true > "$work/config/cosmic/dev.kuiperbelt.Prattle/v1/enabled"
   truncate -s 751094240 "$work/data/cosmic-ext-prattle/models/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf"
   truncate -s 739508576 "$work/data/cosmic-ext-prattle/models/parakeet-tdt-0.6b-v3-Q8_0.gguf"
   reset; bg prattle "$PRATTLE" serve; sleep 2

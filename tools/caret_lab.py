@@ -68,7 +68,7 @@ class Desk:
 
     def setting(self, key, value):
         """Saves one of the app's settings, as its settings page does."""
-        folder = f"{self.dir}/cfg/cosmic/io.github.prestonbrown.cosmic-ext-characters/v1"
+        folder = f"{self.dir}/cfg/cosmic/dev.kuiperbelt.Characters/v1"
         os.makedirs(folder, exist_ok=True)
         with open(f"{folder}/{key}", "w") as f:
             f.write(str(value).lower() if isinstance(value, bool) else str(value))

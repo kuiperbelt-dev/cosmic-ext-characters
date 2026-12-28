@@ -137,6 +137,21 @@ const WORD_PREFIX: u32 = 400;
 const SUBSTRING: u32 = 100;
 const CODE_DIGITS: u32 = 50;
 
+/// The words Unicode names accents with.
+const ACCENTS: [&str; 11] = [
+    "acute",
+    "grave",
+    "circumflex",
+    "diaeresis",
+    "tilde",
+    "ring",
+    "macron",
+    "breve",
+    "caron",
+    "cedilla",
+    "ogonek",
+];
+
 /// The code point a query names outright: `U+2665`, `0x2665`, `&#x2665;`, or one pasted character.
 pub fn code_of(query: &str) -> Option<u32> {
     let q = query.trim();
@@ -176,7 +191,17 @@ fn token_score(name: &str, cp: u32, token: &str) -> Option<u32> {
             best = best.max(WORD_PREFIX);
         }
     }
-    if best == 0 && token.len() >= 3 && name.contains(token) {
+    // "accent" is any accent, as a person means it: "e with accent" finds é.
+    let accents: &[&str] = match token {
+        "accent" => &ACCENTS,
+        "umlaut" => &["diaeresis"],
+        _ => &[],
+    };
+    if name.split(' ').any(|w| accents.contains(&w)) {
+        best = best.max(WORD_EXACT);
+    }
+    // From inside a word only when enough of it is typed: "usa" is not in "Jerusalem".
+    if best == 0 && token.len() >= 5 && name.contains(token) {
         best = SUBSTRING;
     }
     if (2..=6).contains(&token.len())
@@ -189,7 +214,7 @@ fn token_score(name: &str, cp: u32, token: &str) -> Option<u32> {
 }
 
 /// Indices of the characters matching `query`, best first. Every word must match a name word
-/// exactly or by prefix, or (from three letters) sit inside the name; a bare hex number also
+/// exactly or by prefix, or (from five letters) sit inside the name; a bare hex number also
 /// matches the code point. `U+2665`, `0x2665` and a single pasted character name that character
 /// first. Equal scores put the shorter name first, then code point order.
 pub fn search(query: &str) -> Vec<u32> {
@@ -409,5 +434,26 @@ mod tests {
     fn equal_scores_put_the_shorter_name_first() {
         let found = chars("euro", 3);
         assert_eq!(found[0], '\u{20AC}', "euro sign");
+    }
+
+    #[test]
+    fn a_short_word_does_not_match_the_middle_of_a_word() {
+        assert!(
+            !chars("usa", 100).contains(&'\u{2629}'),
+            "Jerusalem holds 'usa'"
+        );
+        assert!(
+            chars("rusal", 100).contains(&'\u{2629}'),
+            "five letters may sit inside"
+        );
+    }
+
+    #[test]
+    fn accent_means_any_accent() {
+        let found = chars("e with accent", 200);
+        for c in ['\u{E8}', '\u{E9}', '\u{EA}', '\u{113}'] {
+            assert!(found.contains(&c), "{c}");
+        }
+        assert!(chars("u umlaut", 200).contains(&'\u{FC}'));
     }
 }

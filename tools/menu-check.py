@@ -17,10 +17,10 @@ APP_NAME = "characters"
 BIN = os.environ.get("BIN", f"{REPO}/target/release/cosmic-ext-characters")
 # Only the character viewer has a menu bar. The popup picker and its service are not started.
 ARGS, APP_ENV = ["viewer"], {"CHARACTERS_NO_START": "1", "CHARACTERS_NO_KEYS_OFFER": "1"}
-# In the window: the bar's one menu, View's About, a bare spot of the header, a spot in the grid, and a spot off the
+# In the window: the View menu, View's About, a bare spot of the header, a spot in the grid, and a spot off the
 # nested window.
-VIEW, ABOUT = (30, 24), (100, 128)
-HEADER, INSIDE, OUTSIDE = (200, 24), (300, 400), (800, 600)
+VIEW, ABOUT = (182, 23), (233, 165)
+HEADER, INSIDE, OUTSIDE = (215, 6), (300, 400), (800, 600)
 NESTED_AT = ((184, 90), (732, 480))
 NAME = os.environ.setdefault("VDESK_NAME", APP_NAME + "-menus")
 for v in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):

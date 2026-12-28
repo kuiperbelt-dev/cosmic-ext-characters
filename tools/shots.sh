@@ -2,12 +2,12 @@
 # Screenshots of the popup and the toast, dark and light, in a headless vdesk desktop.
 # Never touches the live desktop: own socket, own XDG folders, no real config.
 #
-#   tools/shots.sh [OUTDIR]     default target/shots
+#   tools/shots.sh [OUTDIR]     default target/shots; BIN=PATH runs another build
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/runtime-dir.sh
 . "$here/runtime-dir.sh"
-bin=$here/../target/release/cosmic-ext-characters
+bin=${BIN:-$here/../target/release/cosmic-ext-characters}
 out=${1:-$here/../target/shots}
 [ -x "$bin" ] || { echo "shots: no binary at $bin (cargo build --release)" >&2; exit 2; }
 command -v vdesk > /dev/null || { echo "shots: vdesk not installed" >&2; exit 2; }

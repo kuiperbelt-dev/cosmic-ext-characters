@@ -331,6 +331,14 @@ pub fn lookup(paths: &Paths, binding: &Binding) -> Result<Lookup, Error> {
     })
 }
 
+/// The name the person gave the shortcut on `binding` in `custom`.
+pub fn description(paths: &Paths, binding: &Binding) -> Result<Option<String>, Error> {
+    let custom = paths.custom();
+    let p = parse(&custom, files::read(&custom)?.as_deref())?;
+    Ok(p.find_binding(binding)
+        .and_then(|i| Binding::description_in(p.key(i))))
+}
+
 /// The keys that now run `action` (raw text such as `System(Screenshot)`),
 /// custom keys included, disabled defaults left out.
 pub fn keys_running(paths: &Paths, action: &str) -> Result<Vec<(Binding, Source)>, Error> {

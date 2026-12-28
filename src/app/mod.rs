@@ -10,6 +10,7 @@ use cosmic::{Application, Element, executor};
 use crate::caret;
 use crate::focus::{self, Focused, Lookup};
 use crate::ipc::{Command, now_us};
+use crate::model::Picked;
 use crate::{APP_ID, log, view};
 
 mod at_cursor;
@@ -18,6 +19,7 @@ mod content;
 mod deliver;
 mod input;
 mod message;
+mod offer;
 mod popup;
 mod route;
 mod surfaces;
@@ -25,10 +27,11 @@ mod through_dictation;
 
 use at_cursor::AtCursor;
 pub use chooser::{Chooser, MenuRow, TONES, Target};
-pub use content::Picked;
+pub(crate) use content::{pick_of, popup_may_list, top_picks};
 pub use input::{KEYS, input_message};
 use input::{control_socket, surface_event};
 pub use message::{Message, ToastKind};
+pub use offer::{Offer, OfferAction};
 use popup::PendingCopy;
 pub use popup::{Popup, Resume};
 use surfaces::{Toast, anchor_surface, idle_later, panel_shape};
@@ -51,6 +54,12 @@ pub struct Characters {
     pending_copy: Option<PendingCopy>,
     /// How many times the popup has been hidden; an idle timer only counts when no hide came after it.
     hides: u64,
+    /// Everything copied since the popup was opened: picks that leave it open add to each other.
+    collected: Vec<String>,
+    /// Shift is held, which makes a click insert and stay open as Shift+Enter does.
+    shift: bool,
+    /// Where Super+; is looked up and set up; None keeps the popup from offering it.
+    keys: Option<crate::keys::Setup>,
 }
 
 pub fn search_id() -> widget::Id {
@@ -98,6 +107,12 @@ impl Characters {
                 }
             }
             Message::Noop => Task::none(),
+            Message::Shift(down) => {
+                self.shift = down;
+                Task::none()
+            }
+            Message::Refocus => text_input::focus(search_id()),
+            Message::Offer(action) => self.offer_action(action),
             Message::Outside => {
                 if self.popup.as_mut().is_some_and(Popup::close_layer) {
                     return text_input::focus(search_id());
@@ -144,18 +159,23 @@ impl Characters {
                     _ => self.handle(Message::Move(rows)),
                 }
             }
+            Message::CategoryStep(by) => {
+                if let Some(p) = &mut self.popup
+                    && p.chooser.is_none()
+                {
+                    p.step_category(by);
+                }
+                Task::none()
+            }
             Message::Scroll(rows) => {
                 if let Some(p) = &mut self.popup {
                     p.scroll(rows);
                 }
                 Task::none()
             }
-            Message::Hover(pos) => {
-                if let Some(p) = &mut self.popup
-                    && p.sel != Some(pos)
-                {
-                    p.sel = Some(pos);
-                    p.flash = false;
+            Message::Hover(pos, at) => {
+                if let Some(p) = &mut self.popup {
+                    p.hover(pos, (at.x, at.y));
                 }
                 Task::none()
             }
@@ -163,12 +183,12 @@ impl Characters {
                 emoji,
                 keep_open,
                 copy,
-            } => self.activate(emoji, keep_open, copy),
+            } => self.activate(emoji, keep_open || self.shift, copy),
             Message::ActivateSymbol {
                 index,
                 keep_open,
                 copy,
-            } => self.activate_symbol(index, keep_open, copy),
+            } => self.activate_symbol(index, keep_open || self.shift, copy),
             Message::ActivateSelected { keep_open, copy } => {
                 // The key list covers the selection: Enter closes it.
                 if self.popup.as_ref().is_some_and(|p| p.help) {
@@ -222,7 +242,8 @@ impl Characters {
                 if let Some(p) = &mut self.popup {
                     p.open_tones(pos);
                 }
-                Task::none()
+                // The click took the focus off the search field.
+                text_input::focus(search_id())
             }
             Message::OpenTonesSelected => {
                 if let Some(p) = &mut self.popup {
@@ -253,13 +274,13 @@ impl Characters {
                     return Task::none();
                 };
                 match p.held.take() {
-                    Some((held, _)) if held == pos => match p.content.item_at(pos) {
-                        Some(emoji) => self.handle(Message::Activate {
+                    Some((held, _)) if held == pos => match p.content.picked_at(pos) {
+                        Some(Picked::Emoji(emoji)) => self.handle(Message::Activate {
                             emoji,
                             keep_open: false,
                             copy: false,
                         }),
-                        None => Task::none(),
+                        _ => Task::none(),
                     },
                     _ => Task::none(),
                 }
@@ -355,7 +376,11 @@ impl Characters {
                     ));
                     // The field takes the keyboard once the surface exists; a focus task issued
                     // with the surface runs before it and typed keys go nowhere.
-                    return text_input::focus(search_id());
+                    return if p.reselect {
+                        deliver::reselect_query()
+                    } else {
+                        text_input::focus(search_id())
+                    };
                 }
                 Task::none()
             }
@@ -438,6 +463,12 @@ impl Application for Characters {
             hides: 0,
             inserting: false,
             pending_copy: None,
+            collected: Vec::new(),
+            shift: false,
+            keys: std::env::var_os(crate::keys_offer::NO_OFFER)
+                .is_none()
+                .then(|| crate::keys::Setup::from_env().ok())
+                .flatten(),
         };
         (
             app,

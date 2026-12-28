@@ -14,7 +14,8 @@ use cosmic::iced::platform_specific::shell::commands::layer_surface::{
 use cosmic::iced::{Limits, window};
 use cosmic::widget::text_input;
 
-use super::content::recent_indices;
+use super::content::recent_picks;
+use super::offer::offer_now;
 use super::popup::UndoTones;
 use super::{Characters, Message, Popup, ToastKind, now_secs, search_id};
 use crate::caret;
@@ -57,6 +58,9 @@ impl Characters {
         self.opening = Some(sent_us);
         // A popup that comes back to copy, or after Shift+Enter, returns as the centered one it was.
         let first = self.pending_copy.is_none() && self.resume.is_none();
+        if first {
+            self.collected.clear();
+        }
         if first
             && caret::wanted(&Config::load())
             && let Some(task) = self.try_caret(sent_us)
@@ -84,10 +88,11 @@ impl Characters {
         let mut popup = Popup::new(
             id,
             sent_us,
-            recent_indices(now_secs()),
+            recent_picks(now_secs()),
             Config::load(),
             window,
         );
+        popup.set_offer(self.keys.as_ref().and_then(offer_now));
         if let Some(r) = self.resume.take() {
             popup.restore(r);
         }

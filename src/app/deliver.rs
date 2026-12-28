@@ -2,6 +2,7 @@
 
 use cosmic::app::Task;
 
+use super::offer::OfferAction;
 use super::route::{self, Delivery};
 use super::{
     Characters, MenuRow, Message, PendingCopy, Popup, Target, ToastKind, now_secs, search_id,
@@ -63,6 +64,7 @@ impl Characters {
                 MenuRow::ResetTones => Message::ResetTones,
                 MenuRow::Insert => Message::SetCopyOnly(!copy_only),
                 MenuRow::Shortcuts => Message::ToggleHelp,
+                MenuRow::SetKey => Message::Offer(OfferAction::SetUp),
             });
         }
         let Some(tone) = chooser.tone() else {
@@ -105,6 +107,13 @@ impl Characters {
         }
     }
 
+    /// Adds `text` to what has been copied since the popup opened, and returns all of it, as one
+    /// clipboard holds only the last thing put on it.
+    pub(super) fn collect(&mut self, text: String) -> String {
+        self.collected.push(text);
+        self.collected.concat()
+    }
+
     /// Inserts `text` into the app below, or copies it when `copy` says so or the user chose to
     /// only copy.
     pub(super) fn deliver(
@@ -127,12 +136,13 @@ impl Characters {
         }
         remember(&pick);
         log("copied");
+        let text = self.collect(text);
         let copy = write_clipboard(&text);
         if keep_open {
             if let Some(p) = &mut self.popup {
-                p.flash = true;
+                p.flash = Some(self.collected.clone());
             }
-            return copy;
+            return copy.chain(reselect_query());
         }
         // The write goes out before the surface that holds the keyboard is destroyed.
         let hide = self.hide();
@@ -200,15 +210,16 @@ impl Characters {
     /// The popup that came back to copy has the keyboard.
     pub(super) fn copy_pending(&mut self, pending: PendingCopy) -> Task<Message> {
         log("copied, as it could not be inserted");
-        let copy = write_clipboard(&pending.text);
+        let text = self.collect(pending.text);
+        let copy = write_clipboard(&text);
         if pending.stay {
             if let Some(p) = &mut self.popup {
-                p.flash = true;
+                p.flash = Some(self.collected.clone());
             }
-            return copy.chain(cosmic::widget::text_input::focus(search_id()));
+            return copy.chain(reselect_query());
         }
         let hide = self.hide();
-        let toast = self.show_toast(pending.text, ToastKind::FailedCopied);
+        let toast = self.show_toast(text, ToastKind::FailedCopied);
         copy.chain(Task::batch([hide, toast]))
     }
 
@@ -229,6 +240,12 @@ pub(super) fn remember(pick: &Pick) {
     }
 }
 
+/// Gives the search field the keyboard with the query selected.
+pub(super) fn reselect_query() -> Task<Message> {
+    cosmic::widget::text_input::focus(search_id())
+        .chain(cosmic::widget::text_input::select_all(search_id()))
+}
+
 fn write_clipboard(text: &str) -> Task<Message> {
     cosmic::iced::clipboard::write_data(crate::clip::Transient(text.to_owned()))
 }
@@ -236,13 +253,23 @@ fn write_clipboard(text: &str) -> Task<Message> {
 /// Starts the character viewer as its own process, searching for `query`. The viewer is not a child
 /// the service waits for: SIGCHLD is ignored (see `main::serve`), so it never lingers as a zombie.
 pub(super) fn open_viewer(query: &str) {
+    if query.trim().is_empty() {
+        start_viewer(&[]);
+    } else {
+        start_viewer(&["--search", query]);
+    }
+}
+
+/// The viewer with its settings open, where the shortcut is.
+pub(super) fn open_settings() {
+    start_viewer(&["--settings"]);
+}
+
+fn start_viewer(args: &[&str]) {
     use std::os::unix::process::CommandExt;
     let spawned = std::env::current_exe().and_then(|exe| {
         let mut cmd = std::process::Command::new(exe);
-        cmd.arg("viewer");
-        if !query.trim().is_empty() {
-            cmd.arg("--search").arg(query);
-        }
+        cmd.arg("viewer").args(args);
         // SAFETY: the closure only calls `signal`, which is async-signal-safe.
         unsafe {
             cmd.pre_exec(|| {

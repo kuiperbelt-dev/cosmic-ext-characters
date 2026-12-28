@@ -5,7 +5,6 @@ use cosmic::app::Core;
 use cosmic_shortcuts::Paths;
 
 use super::*;
-use crate::viewer::app::Message;
 
 const THEIRS: &str =
     "{\n    (modifiers: [Super], key: \"semicolon\"): Spawn(\"their-picker\"),\n}\n";
@@ -22,7 +21,7 @@ fn setup(dir: &Path) -> Setup {
 }
 
 fn viewer(dir: &Path) -> Viewer {
-    let (menus, _) = crate::menus::Menus::new::<Message>("viewer-menu");
+    let (menus, _) = cosmic_ext_parts::menus::Menus::new("viewer-menu");
     let mut v = Viewer::new(Core::default(), String::new(), menus);
     v.find_key(Some(setup(dir)), true);
     v
@@ -48,7 +47,20 @@ fn the_line_shows_while_the_key_is_free_and_set_up_ends_it() {
     assert!(v.offers_key());
     v.change_key(KeyMessage::SetUp);
     assert_eq!(state(&v), Some(&State::Ours));
-    assert!(!v.offers_key());
+    assert!(v.offers_key(), "the line stays to say so");
+    assert!(!viewer(d.path()).offers_key(), "not in the next window");
+}
+
+#[test]
+fn undo_after_set_up_frees_the_key_and_offers_it_again() {
+    let d = tempfile::tempdir().unwrap();
+    let mut v = viewer(d.path());
+    v.change_key(KeyMessage::SetUp);
+    v.change_key(KeyMessage::Undo);
+    assert_eq!(state(&v), Some(&State::Free));
+    assert!(v.offers_key());
+    assert!(viewer(d.path()).offers_key());
+    assert!(!custom(d.path()).contains("Spawn"));
 }
 
 #[test]
@@ -114,7 +126,7 @@ fn a_change_that_cannot_be_made_is_said() {
 #[test]
 fn the_grid_gives_the_line_its_height_and_takes_it_back() {
     let d = tempfile::tempdir().unwrap();
-    let (menus, _) = crate::menus::Menus::new::<Message>("viewer-menu");
+    let (menus, _) = cosmic_ext_parts::menus::Menus::new("viewer-menu");
     let mut v = Viewer::new(Core::default(), String::new(), menus);
     let without = v.view_height();
     v.find_key(Some(setup(d.path())), true);
@@ -130,4 +142,32 @@ fn without_the_line_the_switch_still_shows_the_key() {
     v.find_key(Some(setup(d.path())), false);
     assert!(!v.offers_key());
     assert_eq!(state(&v), Some(&State::Free));
+}
+
+#[test]
+fn another_key_is_recorded_while_super_semicolon_is_taken() {
+    use cosmic::iced::keyboard::{Key as Pressed, Modifiers, key::Named};
+    let d = tempfile::tempdir().unwrap();
+    take_the_key(d.path());
+    let mut v = viewer(d.path());
+    v.change_key(KeyMessage::Record);
+    assert!(v.recording_key());
+    // Without Super, Ctrl or Alt it is typing, and the wait goes on.
+    v.record_key(&Pressed::Character("y".into()), Modifiers::SHIFT);
+    assert!(v.recording_key());
+    v.record_key(&Pressed::Character(";".into()), Modifiers::LOGO);
+    assert_eq!(
+        v.key.as_ref().unwrap().refused,
+        Some(("Super+;".into(), "their-picker".into()))
+    );
+    v.change_key(KeyMessage::Record);
+    v.record_key(&Pressed::Named(Named::Escape), Modifiers::empty());
+    assert!(!v.recording_key());
+    v.change_key(KeyMessage::Record);
+    v.record_key(&Pressed::Character("y".into()), Modifiers::LOGO);
+    assert_eq!(state(&v), Some(&State::Elsewhere("Super+Y".into())));
+    assert!(!v.offers_key());
+    assert!(custom(d.path()).contains("their-picker"));
+    v.change_key(KeyMessage::Switch(false));
+    assert!(!custom(d.path()).contains("cosmic-ext-characters"));
 }

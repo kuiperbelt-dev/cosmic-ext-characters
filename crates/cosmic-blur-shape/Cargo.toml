@@ -7,5 +7,5 @@ description = "Tells cosmic-comp the shape of a layer-surface panel so its backg
 publish = false
 
 [dependencies]
-# Same source and revision as the apps that use it, so Cargo builds one libcosmic.
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "f8f5c7b5a6f639bdf19a742d1786a1395d12f930", default-features = false, features = ["winit", "wayland"] }
+# Named by its address alone, as vendor/cosmic-ext-parts names it: the Cargo.lock holds the revision.
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "wayland"] }

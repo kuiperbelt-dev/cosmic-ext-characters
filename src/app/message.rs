@@ -3,6 +3,7 @@
 use cosmic::iced::{Size, window};
 
 use super::deliver::Pick;
+use super::offer::OfferAction;
 use super::route::Delivery;
 use crate::caret;
 use crate::focus::Lookup;
@@ -21,8 +22,14 @@ pub enum Message {
     Page(bool),
     /// Wheel rows, down being positive.
     Scroll(i32),
-    /// The pointer moved onto a cell.
-    Hover(Pos),
+    /// Shift went down (true) or came up.
+    Shift(bool),
+    /// A right click on something with nothing to open: the search field keeps the keyboard.
+    Refocus,
+    /// Ctrl+Page Up (-1) or Ctrl+Page Down (1): the category before or after.
+    CategoryStep(i32),
+    /// The pointer is at this point of a cell.
+    Hover(Pos, cosmic::iced::Point),
     /// Enter, a click or Ctrl+C on a table entry. `keep_open` is Shift+Enter; `copy` is Ctrl+C,
     /// which copies even when Enter inserts.
     Activate {
@@ -96,6 +103,8 @@ pub enum Message {
         sent_us: u128,
         window: Lookup,
     },
+    /// A button of the line about Super+;.
+    Offer(OfferAction),
     /// A click on the panel that no widget in it took.
     Noop,
     /// A click on the surface around the panel.
@@ -125,6 +134,7 @@ impl Message {
             | Message::Step(_)
             | Message::Move(_)
             | Message::Page(_)
+            | Message::CategoryStep(_)
             | Message::Scroll(_)
             | Message::Activate { .. }
             | Message::ActivateSymbol { .. }

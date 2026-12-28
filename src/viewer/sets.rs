@@ -3,32 +3,43 @@
 
 use characters_data::unicode::{self, Char};
 
-use crate::model::{Items, Kind, Section};
+use crate::app::pick_of;
+use crate::model::{Items, Kind, Picked, Section};
+
+/// The emoji of group `g`, without those the emoji font does not draw.
+pub fn emoji_section(g: usize) -> Section {
+    let all = characters_data::group_range(g);
+    let hidden = crate::drawable::hidden();
+    Section {
+        title: crate::fl::group_title(g),
+        kind: Kind::Group(g),
+        items: match hidden.is_empty() {
+            true => Items::Range(all),
+            false => Items::List(all.filter(|&e| !hidden.has(e)).map(|e| e as u32).collect()),
+        },
+    }
+}
 
 /// What the sidebar can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Listing {
     Recent,
     Favorites,
+    /// A group of emoji.
+    Emoji(usize),
     /// An index into [`SETS`].
     Set(usize),
     /// Every named character.
     All,
 }
 
-/// The table indices of those `texts` that are one character, which may carry a variation
-/// selector. Each index comes once, at its first place.
-pub fn indices_of<'a>(texts: impl Iterator<Item = &'a str>) -> Vec<u32> {
+/// The items of those `texts` that are an emoji or one character, which may carry a variation
+/// selector. Each comes once, at its first place.
+pub fn items_of<'a>(texts: impl Iterator<Item = &'a str>) -> Vec<u32> {
     let mut seen = std::collections::HashSet::new();
     texts
-        .filter_map(|text| {
-            let mut chars = text.chars().filter(|&c| c != '\u{FE0F}');
-            let c = chars.next()?;
-            if chars.next().is_some() {
-                return None;
-            }
-            unicode::find(c).map(|c| c.index() as u32)
-        })
+        .filter_map(|text| pick_of(text).or_else(|| pick_of(text.strip_suffix('\u{FE0F}')?)))
+        .map(Picked::item)
         .filter(|&i| seen.insert(i))
         .collect()
 }
@@ -40,7 +51,7 @@ pub fn picked_section(title: String, indices: &[u32]) -> Vec<Section> {
     }
     vec![Section {
         title,
-        kind: Kind::Symbols,
+        kind: Kind::Recents,
         items: Items::List(indices.to_vec()),
     }]
 }
@@ -363,13 +374,26 @@ mod tests {
     }
 
     #[test]
-    fn single_characters_are_listed_and_longer_sequences_left_out() {
-        let got = indices_of(["\u{2192}", "\u{2764}\u{FE0F}", "👋🏽", "", "a"].into_iter());
-        let chars: Vec<char> = got
+    fn picks_are_listed_emoji_and_symbols_alike_and_each_once() {
+        let got = items_of(
+            [
+                "\u{2192}",
+                "\u{2764}\u{FE0F}",
+                "👩\u{200D}💻",
+                "",
+                "ab",
+                "\u{2192}",
+            ]
+            .into_iter(),
+        );
+        let shown: Vec<String> = got
             .iter()
-            .map(|&i| unicode::get(i as usize).unwrap().ch())
+            .map(|&i| match Picked::decode(Kind::Recents, i as usize) {
+                Picked::Emoji(e) => characters_data::get(e).unwrap().text().to_owned(),
+                Picked::Symbol(c) => unicode::get(c).unwrap().ch().to_string(),
+            })
             .collect();
-        assert_eq!(chars, ['\u{2192}', '\u{2764}', 'a']);
+        assert_eq!(shown, ["\u{2192}", "\u{2764}\u{FE0F}", "👩\u{200D}💻"]);
     }
 
     #[test]

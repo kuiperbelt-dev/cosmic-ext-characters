@@ -13,6 +13,8 @@ pub const FIELD_H: u32 = 40;
 pub const GRID_H: u32 = 296;
 pub const STATUS_H: u32 = 40;
 pub const BAR_H: u32 = 44;
+/// The line that offers Super+;, taken from the grid's height.
+pub const OFFER_H: u32 = 44;
 pub const BORDER: u32 = 1;
 pub const EMOJI_SIZE: f32 = 24.0;
 pub const TONE_BUTTON: u32 = 40;
@@ -36,7 +38,7 @@ pub struct Shape {
 /// The least grid worth keeping the category bar for: a section's title and three rows.
 const BAR_GRID_H: u32 = HEADER_H + 3 * CELL_H;
 /// The least grid at all: a section's title and one row.
-const MIN_GRID_H: u32 = HEADER_H + CELL_H;
+pub const MIN_GRID_H: u32 = HEADER_H + CELL_H;
 /// The panel without its grid and category bar.
 const FRAME_H: u32 = 2 * BORDER + PAD + FIELD_H + GAP + STATUS_H;
 

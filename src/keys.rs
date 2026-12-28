@@ -127,6 +127,8 @@ pub enum State {
     /// It runs Characters.
     Ours,
     Free,
+    /// Characters has another key instead, as people read it (`Super+Y`).
+    Elsewhere(String),
     /// Something else has it, by the name to show for it.
     Taken(String),
 }
@@ -147,6 +149,16 @@ impl Setup {
     pub fn mark_answered(&self) {
         mark(&self.receipt.with_file_name(ANSWERED_FILE));
     }
+
+    /// The offer is open again, as after its "Undo".
+    pub fn unmark_answered(&self) {
+        let path = self.receipt.with_file_name(ANSWERED_FILE);
+        if let Err(e) = fs::remove_file(path)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            crate::log(&format!("could not reopen the key offer: {e}"));
+        }
+    }
 }
 
 /// An empty file: its being there is what it records.
@@ -161,7 +173,66 @@ fn mark(path: &Path) {
 }
 
 pub fn state(setup: &Setup) -> Result<State, String> {
-    let binding = Binding::parse(KEY).map_err(|e| e.to_string())?;
+    let usual = key_state(setup, &usual_key()?)?;
+    if usual == State::Ours {
+        return Ok(usual);
+    }
+    Ok(match other_keys(setup)?.first() {
+        Some(other) => State::Elsewhere(label(other)),
+        None => usual,
+    })
+}
+
+fn usual_key() -> Result<Binding, String> {
+    Binding::parse(KEY).map_err(|e| e.to_string())
+}
+
+/// The keys beside Super+; that open Characters.
+fn other_keys(setup: &Setup) -> Result<Vec<Binding>, String> {
+    let usual = usual_key()?;
+    let action = format!("Spawn({:?})", setup.command());
+    let found = cosmic_shortcuts::keys_running(&setup.paths, &action).map_err(|e| e.to_string())?;
+    Ok(found
+        .into_iter()
+        .map(|(binding, _)| binding)
+        .filter(|b| *b != usual)
+        .collect())
+}
+
+/// A binding the way people read it: `Super+;`, `Super+Shift+Y`.
+pub fn label(binding: &Binding) -> String {
+    let spelled = binding.to_string();
+    let (mods, key) = match spelled.rsplit_once('+') {
+        Some((mods, key)) => (format!("{mods}+"), key),
+        None => (String::new(), spelled.as_str()),
+    };
+    let key = match PUNCTUATION.iter().find(|(_, name)| *name == key) {
+        Some((c, _)) => (*c).to_owned(),
+        None if key.len() == 1 => key.to_uppercase(),
+        None if key == "space" => "Space".to_owned(),
+        None => key.to_owned(),
+    };
+    format!("{mods}{key}")
+}
+
+/// Keys whose names in the shortcut files are words: the character and its keysym name.
+pub const PUNCTUATION: [(&str, &str); 11] = [
+    (";", "semicolon"),
+    ("'", "apostrophe"),
+    (",", "comma"),
+    (".", "period"),
+    ("/", "slash"),
+    ("\\", "backslash"),
+    ("[", "bracketleft"),
+    ("]", "bracketright"),
+    ("-", "minus"),
+    ("=", "equal"),
+    ("`", "grave"),
+];
+
+/// What `binding` does now.
+pub fn key_state(setup: &Setup, binding: &Binding) -> Result<State, String> {
+    let binding = binding.clone();
     let record = read_receipt(&setup.receipt).ok().flatten();
     let recorded = record
         .map(|r| r.key_commands(&binding.to_string()))
@@ -171,8 +242,11 @@ pub fn state(setup: &Setup) -> Result<State, String> {
         Lookup::Free | Lookup::Disabled { .. } => State::Free,
         Lookup::Bound { action, .. } => match cosmic_shortcuts::spawn_command(&action) {
             Some(c) if is_ours(&c, &recorded) => State::Ours,
-            Some(c) => State::Taken(c),
-            None => State::Taken(action_name(&action)),
+            command => {
+                let named = cosmic_shortcuts::description(&setup.paths, &binding)
+                    .map_err(|e| e.to_string())?;
+                State::Taken(named.or(command).unwrap_or_else(|| action_name(&action)))
+            }
         },
     })
 }
@@ -199,16 +273,18 @@ fn action_name(action: &str) -> String {
 /// Stops Super+; running Characters: what the install replaced comes back, and a binding made by
 /// hand is taken away.
 pub fn switch_off(setup: &Setup) -> Result<(), String> {
-    if state(setup)? != State::Ours {
+    if !matches!(state(setup)?, State::Ours | State::Elsewhere(_)) {
         return Ok(());
     }
     if read_receipt(&setup.receipt)?.is_some() {
         remove(setup)?;
     }
-    if state(setup)? == State::Ours {
-        let binding = Binding::parse(KEY).map_err(|e| e.to_string())?;
-        if let Lookup::Bound { action, .. } =
-            cosmic_shortcuts::lookup(&setup.paths, &binding).map_err(|e| e.to_string())?
+    let mut left = other_keys(setup)?;
+    left.push(usual_key()?);
+    for binding in left {
+        if key_state(setup, &binding)? == State::Ours
+            && let Lookup::Bound { action, .. } =
+                cosmic_shortcuts::lookup(&setup.paths, &binding).map_err(|e| e.to_string())?
             && let Some(command) = cosmic_shortcuts::spawn_command(&action)
         {
             cosmic_shortcuts::unbind(&setup.paths, &binding, &command)
@@ -228,9 +304,15 @@ pub struct Report {
 /// Binds Super+; to `toggle`. The undo record is stored before the shortcut file changes, so a
 /// record never lacks a change; when the write fails the record is put back.
 pub fn install(setup: &Setup, replace: bool) -> Result<Report, String> {
+    install_on(setup, &usual_key()?, replace)
+}
+
+/// `install` for a key of the person's own choosing.
+pub fn install_on(setup: &Setup, binding: &Binding, replace: bool) -> Result<Report, String> {
+    let key_label = label(binding);
     let stored = read_receipt(&setup.receipt)?;
     let before = stored.clone().unwrap_or_default();
-    let binding = Binding::parse(KEY).map_err(|e| e.to_string())?;
+    let binding = binding.clone();
     let owned = before.key_commands(&binding.to_string());
     let command = setup.command();
     let request = Request {
@@ -251,7 +333,7 @@ pub fn install(setup: &Setup, replace: bool) -> Result<Report, String> {
                     .iter()
                     .map(|c| {
                         format!(
-                            "{KEY_LABEL} is already bound to {} ({}); not replaced, use --replace to take it",
+                            "{key_label} is already bound to {} ({}); not replaced, use --replace to take it",
                             c.action,
                             match c.source {
                                 cosmic_shortcuts::Source::Custom => "your shortcuts",
@@ -301,9 +383,9 @@ pub fn install(setup: &Setup, replace: bool) -> Result<Report, String> {
     let shown = setup.command();
     Ok(Report {
         lines: vec![if done.is_empty() {
-            format!("{KEY_LABEL} already runs `{shown}`")
+            format!("{key_label} already runs `{shown}`")
         } else {
-            format!("{KEY_LABEL} now runs `{shown}`")
+            format!("{key_label} now runs `{shown}`")
         }],
         refused: false,
     })
@@ -653,6 +735,39 @@ mod tests {
         assert_eq!(
             state(&d.setup).unwrap(),
             State::Taken("Workspace Overview".into())
+        );
+    }
+
+    #[test]
+    fn another_key_can_be_chosen_while_super_semicolon_is_taken_and_switched_off_again() {
+        let e = env();
+        e.put(&e.custom_path(), THEIRS);
+        let y = Binding::parse("Super+y").unwrap();
+        assert!(!install_on(&e.setup, &y, false).unwrap().refused);
+        assert_eq!(state(&e.setup).unwrap(), State::Elsewhere("Super+Y".into()));
+        assert!(e.custom().contains("their-picker"), "{}", e.custom());
+        switch_off(&e.setup).unwrap();
+        assert_eq!(e.custom(), THEIRS);
+    }
+
+    #[test]
+    fn keys_are_labeled_the_way_they_are_printed() {
+        let of = |text| label(&Binding::parse(text).unwrap());
+        assert_eq!(of("Super+semicolon"), "Super+;");
+        assert_eq!(of("Super+Shift+y"), "Super+Shift+Y");
+        assert_eq!(of("Ctrl+Alt+F9"), "Ctrl+Alt+F9");
+    }
+
+    #[test]
+    fn a_shortcut_with_a_name_is_shown_by_it() {
+        let e = env();
+        e.put(
+            &e.custom_path(),
+            "{\n    (modifiers: [Super], key: \"semicolon\", description: Some(\"Notes (quick)\")): Spawn(\"gedit\"),\n}\n",
+        );
+        assert_eq!(
+            state(&e.setup).unwrap(),
+            State::Taken("Notes (quick)".into())
         );
     }
 

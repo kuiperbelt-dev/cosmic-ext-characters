@@ -91,7 +91,7 @@ pub fn act(setup: &Setup, answer: Answer, open: impl FnOnce(), tell: impl FnOnce
 fn set_up(setup: &Setup) -> String {
     let done = keys::install(setup, false).and_then(|_| keys::state(setup));
     match done {
-        Ok(State::Ours) => fl!("keys-ours"),
+        Ok(State::Ours | State::Elsewhere(_)) => fl!("keys-ours"),
         Ok(State::Taken(what)) => fl!("keys-used-by", what = what),
         Ok(State::Free) => fl!("keys-failed"),
         Err(e) => {

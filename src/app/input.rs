@@ -44,6 +44,9 @@ pub fn input_message(event: Event, status: event::Status, _window: window::Id) -
         Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
             key_message(key.as_ref(), modifiers)
         }
+        Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+            Some(Message::Shift(modifiers.shift()))
+        }
         _ => None,
     }
 }
@@ -52,6 +55,7 @@ pub fn input_message(event: Event, status: event::Status, _window: window::Id) -
 pub enum Action {
     Move(i32),
     Page(bool),
+    Category(i32),
     Step(bool),
     Pick { keep_open: bool, copy: bool },
     Viewer,
@@ -112,14 +116,26 @@ pub const KEYS: &[Binding<Action>] = &[
     bind(
         "keys-move",
         "key-page-up",
-        &[Chord::any(named(Named::PageUp))],
+        &[Chord::bare(named(Named::PageUp))],
         Action::Page(false),
     ),
     bind(
         "keys-move",
         "key-page-down",
-        &[Chord::any(named(Named::PageDown))],
+        &[Chord::bare(named(Named::PageDown))],
         Action::Page(true),
+    ),
+    bind(
+        "keys-move",
+        "key-category-up",
+        &[Chord::ctrl(named(Named::PageUp))],
+        Action::Category(-1),
+    ),
+    bind(
+        "keys-move",
+        "key-category-down",
+        &[Chord::ctrl(named(Named::PageDown))],
+        Action::Category(1),
     ),
     bind(
         "keys-pick",
@@ -175,13 +191,8 @@ pub const KEYS: &[Binding<Action>] = &[
         &[Chord::ctrl(typed("?")), Chord::any(named(Named::F1))],
         Action::Help,
     ),
-    // Ctrl+Shift+/ reaches the app as "/".
-    bind(
-        "keys-window",
-        "",
-        &[Chord::ctrl(typed("/")).with_shift(true)],
-        Action::Help,
-    ),
+    // Ctrl+/ too, and Ctrl+Shift+/, which reaches the app as "/".
+    bind("keys-window", "", &[Chord::ctrl(typed("/"))], Action::Help),
     bind(
         "keys-window",
         "key-close",
@@ -198,6 +209,7 @@ pub(super) fn key_message(key: Key<&str>, modifiers: keyboard::Modifiers) -> Opt
     Some(match keymap::find(KEYS, key, modifiers)?.action {
         Action::Move(rows) => Message::Move(rows),
         Action::Page(down) => Message::Page(down),
+        Action::Category(by) => Message::CategoryStep(by),
         Action::Step(forward) => Message::Step(forward),
         Action::Pick { keep_open, copy } => Message::ActivateSelected { keep_open, copy },
         Action::Viewer => Message::OpenViewer,

@@ -5,11 +5,11 @@ use cosmic::iced::{Alignment, Color, Font, Length, Padding, border};
 use cosmic::widget::{self, container};
 use cosmic::{Element, Theme};
 
-use crate::app::{Message, Picked, Popup, TONES, Target, ToastKind};
+use crate::app::{Message, Offer, OfferAction, Popup, TONES, Target, ToastKind};
 use crate::fl;
 use crate::fl::tone_name;
 use crate::layout::{self, CELL, CELL_W, EMOJI_SIZE};
-use crate::model::{Kind, Pos, Row};
+use crate::model::{Kind, Picked, Pos, Row};
 
 mod popover;
 mod shadow;
@@ -105,7 +105,7 @@ pub fn selected_look(pal: Palette) -> cosmic::style::Container<'static> {
     })
 }
 
-fn emoji_text<'a>(text: String, size: f32) -> widget::Text<'a, cosmic::Theme> {
+pub fn emoji_text<'a>(text: String, size: f32) -> widget::Text<'a, cosmic::Theme> {
     widget::text(text).size(size).font(EMOJI_FONT)
 }
 
@@ -131,9 +131,9 @@ fn cell<'a>(pal: Palette, text: String, symbol: bool, selected: bool) -> Element
     }
 }
 
-fn category_icon(kind: Kind) -> widget::icon::Handle {
+pub fn category_icon(kind: Kind) -> widget::icon::Handle {
     let bytes: &'static [u8] = match kind {
-        Kind::Recents | Kind::Results | Kind::Symbols => {
+        Kind::Top | Kind::Recents | Kind::Results | Kind::Symbols => {
             include_bytes!("../../res/glyphs/recents.svg")
         }
         Kind::Group(0) => include_bytes!("../../res/glyphs/smileys.svg"),
@@ -147,6 +147,20 @@ fn category_icon(kind: Kind) -> widget::icon::Handle {
         Kind::Group(_) => include_bytes!("../../res/glyphs/flags.svg"),
     };
     widget::icon::from_svg_bytes(bytes).symbolic(true)
+}
+
+/// How long the pointer rests on a button without a label before its name shows.
+const TOOLTIP_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// `content` with its name above it while the pointer rests there.
+fn named<'a>(content: impl Into<Element<'a, Message>>, name: String) -> Element<'a, Message> {
+    widget::tooltip(
+        content,
+        widget::text::body(name),
+        widget::tooltip::Position::Top,
+    )
+    .delay(TOOLTIP_AFTER)
+    .into()
 }
 
 fn category_bar<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
@@ -170,11 +184,18 @@ fn category_bar<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
             .height(32)
             .class(tinted(color, bg, 16.0));
         let area = widget::mouse_area(button);
-        row = row.push(if enabled {
-            area.on_press(Message::Category(kind))
-        } else {
-            area
-        });
+        let name = match kind {
+            Kind::Group(g) => fl::group_title(g),
+            _ => fl!("section-recents"),
+        };
+        row = row.push(named(
+            if enabled {
+                area.on_press(Message::Category(kind))
+            } else {
+                area
+            },
+            name,
+        ));
     }
     let expand = container(
         widget::icon(
@@ -194,7 +215,10 @@ fn category_bar<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
                 .height(20)
                 .class(fill(pal.line, 0.0)),
         )
-        .push(widget::mouse_area(expand).on_press(Message::OpenViewer));
+        .push(named(
+            widget::mouse_area(expand).on_press(Message::OpenViewer),
+            fl!("tip-more"),
+        ));
     container(row)
         .center_x(Length::Fill)
         .height(layout::BAR_H)
@@ -221,7 +245,12 @@ fn tone_button<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
                 fill(pal.chip, layout::TONE_BUTTON as f32 / 2.0)
             },
         );
-    widget::mouse_area(face).on_press(Message::ToneMenu).into()
+    let button = widget::mouse_area(face).on_press(Message::ToneMenu);
+    // Its own menu would be under the name.
+    if p.chooser.is_some() {
+        return button.into();
+    }
+    named(button, fl!("tip-tones"))
 }
 
 fn header<'a>(pal: Palette, title: &str) -> Element<'a, Message> {
@@ -238,7 +267,7 @@ fn grid<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
     let mut column = widget::Column::new();
     let mut used = 0;
     let mut r = p.top;
-    while used < p.shape.grid_h {
+    while used < p.grid_h() {
         let Some(row) = p.content.row(r) else { break };
         used += row.height();
         match row {
@@ -255,7 +284,8 @@ fn grid<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
                     };
                     let pos = Pos { row: r, col };
                     let selected = p.sel == Some(pos);
-                    if section.kind == Kind::Symbols {
+                    let picked = Picked::decode(section.kind, idx);
+                    if let Picked::Symbol(idx) = picked {
                         let Some(c) = characters_data::unicode::get(idx) else {
                             continue;
                         };
@@ -266,7 +296,8 @@ fn grid<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
                                     keep_open: false,
                                     copy: false,
                                 })
-                                .on_enter(Message::Hover(pos)),
+                                .on_right_press(Message::Refocus)
+                                .on_move(move |at| Message::Hover(pos, at)),
                         );
                         continue;
                     }
@@ -280,7 +311,7 @@ fn grid<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
                             .on_release(Message::Release(pos))
                             .on_exit(Message::Unpress(pos))
                             .on_right_press(Message::OpenTones(pos))
-                            .on_enter(Message::Hover(pos)),
+                            .on_move(move |at| Message::Hover(pos, at)),
                     );
                 }
                 column = column.push(cells);
@@ -292,14 +323,14 @@ fn grid<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
         column = column.push(
             container(widget::text::body(fl!("no-matches")))
                 .center(Length::Fill)
-                .height(p.shape.grid_h)
+                .height(p.grid_h())
                 .width(Length::Fill)
                 .class(tinted(pal.muted, None, 0.0)),
         );
     }
     container(column)
         .width(Length::Fill)
-        .height(p.shape.grid_h)
+        .height(p.grid_h())
         .clip(true)
         .into()
 }
@@ -331,6 +362,9 @@ fn status<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
             .into();
     }
     let mut row = widget::Row::new().spacing(8).align_y(Alignment::Center);
+    if let Some(copied) = &p.flash {
+        return copied_line(pal, copied);
+    }
     match p.selected() {
         Some(Picked::Emoji(idx)) => {
             let e = characters_data::get(idx).expect("a selected emoji is in the table");
@@ -372,12 +406,8 @@ fn status<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
                 )
                 .push(status_tail(pal, p));
         }
-        None => {
-            row = row.push(
-                container(widget::text::caption(fl!("nothing-selected")))
-                    .class(tinted(pal.muted, None, 0.0)),
-            );
-        }
+        // The grid says there is nothing.
+        None => {}
     }
     container(row)
         .padding(Padding::from([0, layout::PAD as u16]))
@@ -386,29 +416,43 @@ fn status<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
         .into()
 }
 
-/// The right end of the status line: "Copied", the count of symbols that did not fit with the key
+/// How many of the copied characters the status line shows.
+const COPIED_SHOWN: usize = 6;
+
+/// "Copied 👍😂. Press Ctrl+V to paste." in place of the status line.
+fn copied_line<'a>(pal: Palette, copied: &[String]) -> Element<'a, Message> {
+    let from = copied.len().saturating_sub(COPIED_SHOWN);
+    let more = if from > 0 { "\u{2026}" } else { "" };
+    let shown = format!("{more}{}", copied[from..].concat());
+    let accent =
+        |text: String| container(widget::text::caption(text)).class(tinted(pal.accent, None, 0.0));
+    let row = widget::Row::new()
+        .spacing(6)
+        .align_y(Alignment::Center)
+        .push(accent(fl!("status-copied")))
+        .push(emoji_text(shown, 18.0))
+        .push(accent(fl!("status-paste-before")))
+        .push(kbd(pal, "Ctrl+V"))
+        .push(accent(fl!("toast-copied-after")));
+    container(row)
+        .padding(Padding::from([0, layout::PAD as u16]))
+        .height(layout::STATUS_H)
+        .align_y(Alignment::Center)
+        .into()
+}
+
+/// The right end of the status line: the count of symbols that did not fit with the key
 /// that opens them in the viewer, or what Enter does.
 fn status_tail<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
     let muted =
         |text: String| container(widget::text::caption(text)).class(tinted(pal.muted, None, 0.0));
     let mut row = widget::Row::new().spacing(8).align_y(Alignment::Center);
-    if p.flash {
-        row = row.push(
-            container(widget::text::caption(fl!("status-copied")))
-                .class(tinted(pal.accent, None, 0.0)),
-        );
-    } else if p.more_symbols > 0 {
-        row = row
-            .push(muted(fl!("more-symbols", count = p.more_symbols)))
-            .push(kbd(pal, "Ctrl+E"));
+    let verb = if p.config.copy_only {
+        fl!("status-copy")
     } else {
-        let verb = if p.config.copy_only {
-            fl!("status-copy")
-        } else {
-            fl!("status-insert")
-        };
-        row = row.push(kbd(pal, &fl!("key-enter"))).push(muted(verb));
-    }
+        fl!("status-insert")
+    };
+    row = row.push(kbd(pal, &fl!("key-enter"))).push(muted(verb));
     row.into()
 }
 
@@ -447,7 +491,10 @@ pub fn popup<'a>(p: &'a Popup) -> Element<'a, Message> {
         let (x, y) = crate::focus::place(window, (size.width as i32, size.height as i32));
         let pad = layout::SHADOW_PAD as i32;
         let panel = shadowed(
-            widget::mouse_area(panel(p)).on_press(Message::Noop).into(),
+            widget::mouse_area(panel(p))
+                .on_press(Message::Noop)
+                .on_right_press(Message::Refocus)
+                .into(),
             Palette::current().radius,
             p.shape.panel_h(),
         );
@@ -467,10 +514,62 @@ pub fn popup<'a>(p: &'a Popup) -> Element<'a, Message> {
 /// The surface at the text cursor: the panel with its shadow and nothing around it.
 pub fn caret_panel<'a>(p: &'a Popup) -> Element<'a, Message> {
     shadowed(
-        widget::mouse_area(panel(p)).on_press(Message::Noop).into(),
+        widget::mouse_area(panel(p))
+            .on_press(Message::Noop)
+            .on_right_press(Message::Refocus)
+            .into(),
         Palette::current().radius,
         p.shape.panel_h(),
     )
+}
+
+/// The line about Super+;, above the category bar.
+fn offer_line<'a>(offer: &Offer) -> Element<'a, Message> {
+    let (says, buttons) = match offer {
+        Offer::Ask => (
+            fl!("keys-offer-popup"),
+            vec![
+                (fl!("keys-set-up"), OfferAction::SetUp, true),
+                (fl!("keys-not-now"), OfferAction::NotNow, false),
+            ],
+        ),
+        Offer::Taken(what) => (
+            fl!("keys-used-by", what = what.as_str()),
+            vec![
+                (fl!("keys-open-settings"), OfferAction::Settings, false),
+                (fl!("keys-not-now"), OfferAction::NotNow, false),
+            ],
+        ),
+        Offer::Done => (
+            fl!("keys-ours"),
+            vec![(fl!("toast-undo"), OfferAction::Undo, false)],
+        ),
+        Offer::Failed => (
+            fl!("keys-failed"),
+            vec![(fl!("keys-not-now"), OfferAction::NotNow, false)],
+        ),
+    };
+    let text =
+        container(widget::text::body(says).wrapping(cosmic::iced::widget::text::Wrapping::None))
+            .width(Length::Fill)
+            .clip(true);
+    let mut row = widget::Row::new()
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .push(text);
+    for (label, action, main) in buttons {
+        let button = if main {
+            widget::button::suggested(label)
+        } else {
+            widget::button::standard(label)
+        };
+        row = row.push(button.on_press(Message::Offer(action)));
+    }
+    container(row)
+        .padding(Padding::from([0, layout::PAD as u16]))
+        .height(layout::OFFER_H - 1)
+        .align_y(Alignment::Center)
+        .into()
 }
 
 /// The panel itself: a rounded hairline-bordered box.
@@ -520,6 +619,9 @@ fn panel<'a>(p: &'a Popup) -> Element<'a, Message> {
         .push(widget::Space::new().height(layout::GAP))
         .push(container(body).padding(Padding::from([0, layout::PAD as u16])))
         .push(status(pal, p));
+    if let Some(offer) = p.offer() {
+        column = column.push(divider(pal)).push(offer_line(offer));
+    }
     if p.shape.bar {
         column = column.push(divider(pal)).push(category_bar(pal, p));
     }

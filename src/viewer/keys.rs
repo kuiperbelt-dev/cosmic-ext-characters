@@ -161,13 +161,8 @@ pub const KEYS: &[Binding<Do>] = &[
         &[Chord::ctrl(typed("?")), Chord::any(named(Named::F1))],
         Action::Help,
     ),
-    // Ctrl+Shift+/ reaches the app as "/".
-    bind(
-        "keys-window",
-        "",
-        &[Chord::ctrl(typed("/")).with_shift(true)],
-        Action::Help,
-    ),
+    // Ctrl+/ too, and Ctrl+Shift+/, which reaches the app as "/".
+    bind("keys-window", "", &[Chord::ctrl(typed("/"))], Action::Help),
     bind(
         "keys-window",
         "key-settings",
@@ -177,7 +172,7 @@ pub const KEYS: &[Binding<Do>] = &[
     bind(
         "keys-window",
         "key-close-window",
-        &[Chord::ctrl(typed("w"))],
+        &[Chord::ctrl(typed("q")), Chord::ctrl(typed("w"))],
         Action::Close,
     ),
     bind(

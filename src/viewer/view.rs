@@ -1,35 +1,82 @@
 //! Drawing the viewer: symbol sets on the left, the grid in the middle, the selected character on
 //! the right. Colors come from the active COSMIC theme.
 
-use characters_data::unicode::{self, Char};
+use characters_data::unicode;
 use cosmic::iced::{Alignment, Font, Length, Padding, font, widget::text::Wrapping};
 use cosmic::widget::{self, container, menu};
-use cosmic::{Element, Theme};
+use cosmic::{Element, Theme, theme};
+use cosmic_ext_parts::drawer::{self, Drawer as Panel};
+use cosmic_ext_parts::{empty, sidebar as side};
 
 use super::app::{
-    CopyAs, Drawer, MenuAction, Message, PICKER_H, STRIP_H, Viewer, drawer_page_id, entries,
-    search_id,
+    CopyAs, Drawer, MenuAction, Message, SEARCH_H, STRIP_H, Viewer, drawer_page_id, search_id,
 };
+use super::entry::Entry;
 use super::key::{KeyMessage, ONE_ROW_W};
 use super::keys::KEYS;
 use super::sets::{Listing, SETS};
 use super::shape::{self, Shape};
-use super::shown;
 use crate::keymap;
-use crate::keys::State;
-use crate::model::{CELL_H, HEADER_H, Pos, Row};
-use crate::view::{Palette, SYMBOL_SIZE, fill, selected_look, tinted};
+use crate::keys::{KEY_LABEL, State};
+use crate::model::{CELL_H, HEADER_H, Kind, Picked, Pos, Row};
+use crate::view::{Palette, SYMBOL_SIZE, category_icon, emoji_text, fill, selected_look, tinted};
 use crate::{NAME, fl};
 
 const SIDEBAR_W: u32 = 224;
 const DETAIL_W: u32 = 300;
 const CELL_W: u32 = 48;
-const PANE_RADIUS: f32 = 12.0;
+/// The theme's small corner, for panes and the large glyph.
+fn radius() -> f32 {
+    theme::active().cosmic().corner_radii.radius_s[0]
+}
 const BIG_GLYPH: f32 = 72.0;
 
-/// The header's View menu.
+/// The button at the start of the header that shows and hides the sidebar.
+pub fn sidebar_toggle(app: &Viewer) -> Element<'_, Message> {
+    widget::nav_bar_toggle()
+        .active(app.sidebar_shown())
+        .on_toggle(Message::ToggleSidebar)
+        .into()
+}
+
+/// The header's menus.
 pub fn menu_bar(app: &Viewer) -> Element<'_, Message> {
+    // What acts on the selected character is gray while none is selected.
+    let has = app.selected().is_some();
+    let on_selected = |label: String, action| {
+        if has {
+            menu::Item::Button(label, None, action)
+        } else {
+            menu::Item::ButtonDisabled(label, None, action)
+        }
+    };
+    let file = vec![menu::Item::Button(fl!("menu-quit"), None, MenuAction::Quit)];
+    let favorite = fl!("menu-favorite");
+    let edit = vec![
+        on_selected(fl!("menu-copy"), MenuAction::Copy),
+        on_selected(fl!("menu-copy-code"), MenuAction::CopyCode),
+        on_selected(fl!("menu-copy-html"), MenuAction::CopyHtml),
+        if has {
+            menu::Item::CheckBox(
+                favorite,
+                None,
+                app.selected_is_favorite(),
+                MenuAction::Favorite,
+            )
+        } else {
+            menu::Item::ButtonDisabled(favorite, None, MenuAction::Favorite)
+        },
+        menu::Item::Divider,
+        menu::Item::Button(fl!("menu-search"), None, MenuAction::Search),
+    ];
     let view = vec![
+        menu::Item::CheckBox(
+            fl!("menu-sidebar"),
+            None,
+            app.sidebar_shown(),
+            MenuAction::Sidebar,
+        ),
+        menu::Item::Divider,
         menu::Item::Button(fl!("menu-settings"), None, MenuAction::Settings),
         menu::Item::Button(fl!("menu-shortcuts"), None, MenuAction::Shortcuts),
         menu::Item::Divider,
@@ -37,14 +84,30 @@ pub fn menu_bar(app: &Viewer) -> Element<'_, Message> {
     ];
     widget::responsive_menu_bar()
         .item_height(menu::ItemHeight::Dynamic(40))
-        .item_width(menu::ItemWidth::Uniform(260))
+        .item_width(menu::ItemWidth::Uniform(300))
         .into_element(
             cosmic::Application::core(app),
             &app.binds,
             app.menus.id(),
             Message::Surface,
-            vec![(fl!("menu-view"), view)],
+            vec![
+                (fl!("menu-file"), file),
+                (fl!("menu-edit"), edit),
+                (fl!("menu-view"), view),
+            ],
         )
+}
+
+/// The drawer on the page `which`.
+pub fn drawer(app: &Viewer, which: Drawer) -> Panel<'_, Message> {
+    let panel = |page| drawer::drawer(page, fl!("close"), Message::CloseDrawer);
+    match which {
+        Drawer::Settings => panel(settings(app)).title(fl!("settings-title")),
+        Drawer::Shortcuts => panel(shortcuts()).title(fl!("keys-title")),
+        Drawer::About => panel(drawer_page(widget::about(&app.about, |url| {
+            Message::OpenUrl(url.to_owned())
+        }))),
+    }
 }
 
 /// The settings page in the context drawer.
@@ -86,7 +149,12 @@ fn key_section(app: &Viewer) -> Option<Element<'_, Message>> {
         None => fl!("keys-offer-super"),
     };
     // A switch cannot take a key from something else: that is the button under it.
-    let switch = widget::toggler(*state == State::Ours).on_toggle_maybe(
+    let on = matches!(state, State::Ours | State::Elsewhere(_));
+    let shortcut = match state {
+        State::Elsewhere(label) => label.as_str(),
+        _ => KEY_LABEL,
+    };
+    let switch = widget::toggler(on).on_toggle_maybe(
         taken
             .is_none()
             .then_some(|on| Message::Key(KeyMessage::Switch(on))),
@@ -94,7 +162,7 @@ fn key_section(app: &Viewer) -> Option<Element<'_, Message>> {
     let mut section = widget::settings::section()
         .title(fl!("keys-title-settings"))
         .add(
-            widget::settings::item::builder(fl!("keys-switch"))
+            widget::settings::item::builder(fl!("keys-switch", key = shortcut))
                 .description(says)
                 .control(switch),
         );
@@ -103,6 +171,25 @@ fn key_section(app: &Viewer) -> Option<Element<'_, Message>> {
             widget::button::standard(fl!("keys-replace"))
                 .on_press(Message::Key(KeyMessage::Replace))
                 .into(),
+        ]));
+        let (says, message) = match key.recording {
+            true => (fl!("keys-press"), KeyMessage::Cancel),
+            false => (fl!("keys-another"), KeyMessage::Record),
+        };
+        section = section.add(widget::settings::item_row(vec![
+            widget::button::standard(says)
+                .on_press(Message::Key(message))
+                .into(),
+        ]));
+    }
+    if let Some((label, what)) = &key.refused {
+        section = section.add(widget::settings::item_row(vec![
+            widget::text::body(fl!(
+                "keys-taken",
+                key = label.as_str(),
+                what = what.as_str()
+            ))
+            .into(),
         ]));
     }
     if key.failed {
@@ -116,7 +203,12 @@ fn key_section(app: &Viewer) -> Option<Element<'_, Message>> {
 /// The line above the panes while Super+; is not set.
 fn key_offer<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
     let key = app.key.as_ref();
+    let done = key.is_some_and(|k| k.just_set && k.state == Some(State::Ours));
     let (mut says, action) = match key.and_then(|k| k.state.as_ref()) {
+        _ if done => (
+            fl!("keys-ours"),
+            widget::button::standard(fl!("toast-undo")).on_press(Message::Key(KeyMessage::Undo)),
+        ),
         Some(State::Taken(what)) => (
             fl!("keys-used-by", what = what.as_str()),
             widget::button::standard(fl!("keys-open-settings"))
@@ -130,9 +222,13 @@ fn key_offer<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
     if key.is_some_and(|k| k.failed) {
         says = fl!("keys-failed");
     }
-    let buttons = widget::Row::new().spacing(8).push(action).push(
-        widget::button::standard(fl!("keys-not-now")).on_press(Message::Key(KeyMessage::NotNow)),
-    );
+    let mut buttons = widget::Row::new().spacing(8).push(action);
+    if !done {
+        buttons = buttons.push(
+            widget::button::standard(fl!("keys-not-now"))
+                .on_press(Message::Key(KeyMessage::NotNow)),
+        );
+    }
     let body: Element<'a, Message> = if app.room < ONE_ROW_W {
         widget::Column::new()
             .spacing(8)
@@ -183,7 +279,12 @@ pub fn shortcuts<'a>() -> Element<'a, Message> {
 }
 
 pub fn search_field(app: &Viewer) -> Element<'_, Message> {
-    let mut field = widget::search_input(fl!("viewer-search"), &app.query)
+    // A narrow header has no room to say what is searched.
+    let hint = match shape::shape(app.room) {
+        Shape::Narrow if app.search_in_header() => fl!("viewer-search-narrow"),
+        Shape::Narrow | Shape::Wide | Shape::Medium => fl!("viewer-search"),
+    };
+    let mut field = widget::search_input(hint, &app.query)
         .id(search_id())
         .on_input(Message::Query)
         .on_submit(|_| Message::Copy(CopyAs::Character))
@@ -196,107 +297,76 @@ pub fn search_field(app: &Viewer) -> Element<'_, Message> {
 }
 
 fn pane<'a>(pal: Palette, body: Element<'a, Message>) -> container::Container<'a, Message, Theme> {
-    container(body).class(fill(pal.chip, PANE_RADIUS))
+    container(body).class(fill(pal.chip, radius()))
 }
 
-fn nav_item<'a>(
-    pal: Palette,
-    glyph: &str,
-    name: String,
-    count: usize,
-    active: bool,
-    message: Message,
-) -> Element<'a, Message> {
-    let row = widget::Row::new()
-        .spacing(12)
-        .align_y(Alignment::Center)
-        .push(
-            container(widget::text(glyph.to_owned()).size(16))
-                .width(24)
-                .center_x(Length::Fixed(24.0)),
-        )
-        .push(widget::text::body(name).width(Length::Fill))
-        .push(
-            container(widget::text::caption(count.to_string())).class(tinted(pal.muted, None, 0.0)),
-        );
-    let look = if active {
-        tinted(pal.accent, Some(pal.accent_soft), 8.0)
-    } else {
-        tinted(pal.text, None, 8.0)
-    };
-    widget::mouse_area(
-        container(row)
-            .padding(Padding::from([8, 12]))
-            .width(Length::Fill)
-            .class(look),
-    )
-    .on_press(message)
-    .into()
-}
-
-fn nav_title<'a>(pal: Palette, text: String) -> Element<'a, Message> {
-    container(widget::text::caption_heading(text))
-        .padding(Padding::from([10, 12, 4, 12]))
-        .class(tinted(pal.muted, None, 0.0))
-        .into()
-}
-
-fn sidebar<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
+fn sidebar<'a>(app: &Viewer, over: bool) -> Element<'a, Message> {
     let browsing = app.query.trim().is_empty();
-    let mine = [
-        (
+    // The emoji groups have no count: their names need the width.
+    let row = |listing: Listing, lead: Element<'a, Message>, name: String, count: Option<usize>| {
+        let mut row = side::row(name, Message::Show(listing))
+            .lead(container(lead).center_x(Length::Fixed(20.0)))
+            .open(browsing && app.listing == listing);
+        if let Some(count) = count {
+            row = row.count(count);
+        }
+        row.into()
+    };
+    let glyph =
+        |glyph: &str| -> Element<'a, Message> { widget::text(glyph.to_owned()).size(16).into() };
+    let mut rows = vec![
+        row(
             Listing::Recent,
-            "\u{25F7}",
+            glyph("\u{25F7}"),
             fl!("viewer-recent"),
-            app.recent.len(),
+            Some(app.recent.len()),
         ),
-        (
+        row(
             Listing::Favorites,
-            "\u{2606}",
+            glyph("\u{2606}"),
             fl!("viewer-favorites"),
-            app.favorite_characters().len(),
+            Some(app.favorite_items().len()),
         ),
+        side::heading(fl!("viewer-emoji")),
     ];
-    let mut column = widget::Column::new().spacing(2);
-    for (listing, glyph, name, count) in mine {
-        column = column.push(nav_item(
-            pal,
-            glyph,
-            name,
-            count,
-            browsing && app.listing == listing,
-            Message::Show(listing),
+    for g in 0..characters_data::group_names().len() {
+        rows.push(row(
+            Listing::Emoji(g),
+            widget::icon(category_icon(Kind::Group(g))).size(16).into(),
+            fl::group_title(g),
+            None,
         ));
     }
-    column = column.push(nav_title(pal, fl!("viewer-symbols")));
+    rows.push(side::heading(fl!("viewer-symbols")));
     for (i, set) in SETS.iter().enumerate() {
-        column = column.push(nav_item(
-            pal,
-            set.glyph,
+        rows.push(row(
+            Listing::Set(i),
+            glyph(set.glyph),
             fl::set_title(set.id),
-            app.counts[i],
-            browsing && app.listing == Listing::Set(i),
-            Message::Show(Listing::Set(i)),
+            Some(app.counts[i]),
         ));
     }
-    column = column
-        .push(nav_title(pal, fl!("viewer-all")))
-        .push(nav_item(
-            pal,
-            "U",
-            fl!("viewer-unicode"),
-            unicode::len(),
-            browsing && app.listing == Listing::All,
-            Message::Show(Listing::All),
-        ));
-    container(widget::scrollable(column.padding(8)))
-        .width(SIDEBAR_W)
-        .height(Length::Fill)
-        .into()
+    rows.push(side::heading(fl!("viewer-all")));
+    rows.push(row(
+        Listing::All,
+        glyph("U"),
+        fl!("viewer-unicode"),
+        Some(unicode::len()),
+    ));
+    side::panel(rows, None, Length::Fixed(SIDEBAR_W as f32), over)
 }
 
-fn cell<'a>(pal: Palette, c: Char, selected: bool) -> Element<'a, Message> {
-    let glyph = container(widget::text(shown(c)).size(SYMBOL_SIZE))
+/// An emoji in the color font, a symbol in the system's.
+fn drawn<'a>(entry: Entry, app: &Viewer, size: f32) -> widget::Text<'a, Theme> {
+    let glyph = entry.glyph(&app.config);
+    match entry {
+        Entry::Emoji(_) => emoji_text(glyph, size),
+        Entry::Symbol(_) => widget::text(glyph).size(size),
+    }
+}
+
+fn cell<'a>(pal: Palette, app: &Viewer, entry: Entry, selected: bool) -> Element<'a, Message> {
+    let glyph = container(drawn(entry, app, SYMBOL_SIZE))
         .center(Length::Fill)
         .width(CELL_W)
         .height(CELL_H);
@@ -312,26 +382,29 @@ fn cell<'a>(pal: Palette, c: Char, selected: bool) -> Element<'a, Message> {
 }
 
 /// One search result: the character, its name and its code.
-fn result_row<'a>(pal: Palette, c: Char, selected: bool) -> Element<'a, Message> {
+fn result_row<'a>(
+    pal: Palette,
+    app: &Viewer,
+    entry: Entry,
+    selected: bool,
+) -> Element<'a, Message> {
     let row = widget::Row::new()
         .align_y(Alignment::Center)
         .spacing(12)
         .push(
-            container(widget::text(shown(c)).size(SYMBOL_SIZE))
+            container(drawn(entry, app, SYMBOL_SIZE))
                 .center_x(Length::Fixed(40.0))
                 .width(40),
         )
         .push(
-            container(widget::text::body(c.display_name()).wrapping(Wrapping::None))
+            container(widget::text::body(entry.name()).wrapping(Wrapping::None))
                 .width(Length::Fill)
                 .clip(true),
         )
         .push(
-            container(
-                widget::text::caption(unicode::code_label(c.ch())).font(cosmic::font::mono()),
-            )
-            .padding(Padding::from([0, 12, 0, 0]))
-            .class(tinted(pal.muted, None, 0.0)),
+            container(widget::text::caption(entry.short_code()).font(cosmic::font::mono()))
+                .padding(Padding::from([0, 12, 0, 0]))
+                .class(tinted(pal.muted, None, 0.0)),
         );
     let base = container(row)
         .width(Length::Fill)
@@ -353,8 +426,22 @@ fn section_header<'a>(pal: Palette, title: &str) -> Element<'a, Message> {
         .into()
 }
 
+/// What the grid's place shows when there is nothing to list.
+fn nothing<'a>(app: &Viewer) -> Element<'a, Message> {
+    let (icon, title) = match app.listing {
+        _ if !app.query.trim().is_empty() => ("system-search-symbolic", fl!("no-results")),
+        Listing::Favorites => ("insert-star-symbolic", fl!("viewer-no-favorites")),
+        Listing::Recent => ("document-open-recent-symbolic", fl!("viewer-no-recent")),
+        _ => ("system-search-symbolic", fl!("no-results")),
+    };
+    empty::page(icon, title).view()
+}
+
 /// The rows in view, and a couple past the bottom edge that the container clips.
 fn grid<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
+    if app.content.rows() == 0 {
+        return nothing(app);
+    }
     let mut column = widget::Column::new();
     let mut used = 0;
     let mut r = app.top;
@@ -370,15 +457,19 @@ fn grid<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
             } => {
                 let mut cells = widget::Row::new();
                 for col in 0..count {
-                    let Some(c) = section.items.get(first + col).and_then(unicode::get) else {
+                    let Some(entry) = section
+                        .items
+                        .get(first + col)
+                        .and_then(|i| Entry::of(Picked::decode(section.kind, i)))
+                    else {
                         continue;
                     };
                     let pos = Pos { row: r, col };
                     let selected = app.sel == Some(pos);
                     let body = if app.content.cols() == 1 {
-                        result_row(pal, c, selected)
+                        result_row(pal, app, entry, selected)
                     } else {
-                        cell(pal, c, selected)
+                        cell(pal, app, entry, selected)
                     };
                     cells = cells.push(
                         widget::mouse_area(body)
@@ -390,21 +481,6 @@ fn grid<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
             }
         }
         r += 1;
-    }
-    if app.content.rows() == 0 {
-        let why = match app.listing {
-            _ if !app.query.trim().is_empty() => fl!("no-matches-viewer"),
-            Listing::Favorites => fl!("viewer-no-favorites"),
-            Listing::Recent => fl!("viewer-no-recent"),
-            _ => fl!("no-matches-viewer"),
-        };
-        column = column.push(
-            container(widget::text::body(why))
-                .center(Length::Fill)
-                .width(Length::Fill)
-                .height(200)
-                .class(tinted(pal.muted, None, 0.0)),
-        );
     }
     column.into()
 }
@@ -425,7 +501,7 @@ fn key_value<'a>(pal: Palette, key: String, value: String, mono: bool) -> Elemen
         .into()
 }
 
-fn font_chips<'a>(pal: Palette, app: &Viewer, c: Char) -> Element<'a, Message> {
+fn font_chips<'a>(pal: Palette, app: &Viewer, c: unicode::Char) -> Element<'a, Message> {
     let cp = c.ch() as u32;
     let families = match app.fonts.get(&cp) {
         Some(Some(f)) => f,
@@ -445,7 +521,7 @@ fn font_chips<'a>(pal: Palette, app: &Viewer, c: Char) -> Element<'a, Message> {
         let chip = widget::Column::new()
             .align_x(Alignment::Center)
             .spacing(2)
-            .push(widget::text(shown(c)).size(24).font(face))
+            .push(widget::text(super::shown(c)).size(24).font(face))
             .push(
                 container(
                     widget::text::caption(family)
@@ -468,17 +544,14 @@ fn font_chips<'a>(pal: Palette, app: &Viewer, c: Char) -> Element<'a, Message> {
 }
 
 fn detail<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
-    let Some(c) = app.selected() else {
-        return container(widget::text::body(fl!("viewer-none")))
-            .center(Length::Fill)
-            .class(tinted(pal.muted, None, 0.0))
-            .into();
+    let Some(entry) = app.selected() else {
+        return widget::Space::new().into();
     };
-    let big = container(widget::text(shown(c)).size(BIG_GLYPH))
+    let big = container(drawn(entry, app, BIG_GLYPH))
         .center(Length::Fill)
         .width(Length::Fill)
         .height(132)
-        .class(fill(pal.background, 10.0));
+        .class(fill(pal.background, radius()));
     let copied = |how: CopyAs| app.flash == Some(how);
     let button = |label: String, how: CopyAs, primary: bool| {
         let label = if copied(how) {
@@ -509,47 +582,66 @@ fn detail<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
                 .push(button(fl!("viewer-copy-code"), CopyAs::Code, false).width(Length::Fill))
                 .push(button(fl!("viewer-copy-html"), CopyAs::Html, false).width(Length::Fill)),
         );
-    let details = widget::Column::new()
+    let mut facts = widget::Column::new()
         .spacing(6)
         .push(key_value(
             pal,
             fl!("viewer-code-point"),
-            unicode::code_label(c.ch()),
+            entry.code(&app.config),
             true,
         ))
-        .push(key_value(pal, fl!("viewer-utf8"), c.utf8_hex(), true))
-        .push(key_value(pal, fl!("viewer-html"), c.html_entity(), true))
         .push(key_value(
             pal,
-            fl!("viewer-block"),
-            c.block().to_owned(),
-            false,
-        ))
-        .push(key_value(
-            pal,
-            fl!("viewer-category"),
-            c.category().to_owned(),
-            false,
+            fl!("viewer-html"),
+            entry.html(&app.config),
+            true,
         ));
-    let info = widget::Column::new()
+    if let Entry::Symbol(c) = entry {
+        let open = app.details;
+        let arrow = if open { "\u{25BE}" } else { "\u{25B8}" };
+        facts = facts.push(
+            widget::button::text(format!("{arrow} {}", fl!("viewer-details")))
+                .on_press(Message::ToggleDetails),
+        );
+        if open {
+            facts = facts
+                .push(key_value(pal, fl!("viewer-utf8"), c.utf8_hex(), true))
+                .push(key_value(
+                    pal,
+                    fl!("viewer-block"),
+                    c.block().to_owned(),
+                    false,
+                ))
+                .push(key_value(
+                    pal,
+                    fl!("viewer-category"),
+                    c.category().to_owned(),
+                    false,
+                ));
+        }
+    }
+    let mut info = widget::Column::new()
         .spacing(12)
         .push(big)
-        .push(widget::text::title4(c.display_name()))
-        .push(details)
-        .push(
-            container(widget::text::caption_heading(fl!("viewer-fonts")))
-                .class(tinted(pal.muted, None, 0.0)),
-        )
-        .push(font_chips(pal, app, c));
+        .push(widget::text::title4(entry.name()))
+        .push(facts);
+    if let Entry::Symbol(c) = entry {
+        info = info
+            .push(
+                container(widget::text::caption_heading(fl!("viewer-fonts")))
+                    .class(tinted(pal.muted, None, 0.0)),
+            )
+            .push(font_chips(pal, app, c));
+    }
     widget::Column::new()
         .spacing(12)
         .padding(16)
-        .push(widget::scrollable(info).height(Length::Fill))
-        .push(buttons)
+        // The scroll bar has its own strip, beside the preview and the font cards.
         .push(
-            container(widget::text::caption(fl!("viewer-hint")))
-                .class(tinted(pal.muted, None, 0.0)),
+            widget::scrollable(container(info).padding(Padding::from([0, 12, 0, 0])))
+                .height(Length::Fill),
         )
+        .push(buttons)
         .into()
 }
 
@@ -570,22 +662,19 @@ fn favorite_button<'a>(app: &Viewer) -> Element<'a, Message> {
 /// The detail of a window with no room for the pane: the character, its name and code, and the
 /// two things most done with it.
 fn strip<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
-    let Some(c) = app.selected() else {
-        return container(widget::text::body(fl!("viewer-none")))
-            .center(Length::Fill)
-            .class(tinted(pal.muted, None, 0.0))
-            .into();
+    let Some(entry) = app.selected() else {
+        return widget::Space::new().into();
     };
     let names = widget::Column::new()
         .spacing(4)
         .width(Length::Fill)
         .push(
-            container(widget::text::body(c.display_name()).wrapping(Wrapping::None))
+            container(widget::text::body(entry.name()).wrapping(Wrapping::None))
                 .width(Length::Fill)
                 .clip(true),
         )
         .push(
-            container(widget::text::caption(unicode::code_label(c.ch())))
+            container(widget::text::caption(entry.code(&app.config)))
                 .class(tinted(pal.muted, None, 0.0)),
         );
     let copy = if app.flash == Some(CopyAs::Character) {
@@ -597,7 +686,7 @@ fn strip<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
         .spacing(12)
         .padding(Padding::from([0, 12]))
         .align_y(Alignment::Center)
-        .push(widget::text(shown(c)).size(40))
+        .push(drawn(entry, app, 40.0))
         .push(names)
         .push(widget::button::suggested(copy).on_press(Message::Copy(CopyAs::Character)))
         .push(favorite_button(app))
@@ -619,21 +708,7 @@ pub fn window(app: &Viewer) -> Element<'_, Message> {
     )
     .width(Length::Fill)
     .height(Length::Fill);
-    let mut middle = widget::Column::new().spacing(8);
-    if shape == Shape::Narrow {
-        let at = entries().iter().position(|&e| e == app.listing);
-        middle = middle.push(
-            container(
-                widget::dropdown(&app.entry_names, at, |i| {
-                    Message::Show(entries().get(i).copied().unwrap_or(Listing::All))
-                })
-                .width(Length::Fill),
-            )
-            .height(PICKER_H - 8)
-            .align_y(Alignment::Center),
-        );
-    }
-    middle = middle.push(grid_pane);
+    let mut middle = widget::Column::new().spacing(8).push(grid_pane);
     if shape != Shape::Wide {
         middle = middle.push(
             pane(pal, strip(pal, app))
@@ -644,8 +719,8 @@ pub fn window(app: &Viewer) -> Element<'_, Message> {
     let mut row = widget::Row::new()
         .spacing(8)
         .padding(Padding::from([0, 8, 8, 8]));
-    if shape != Shape::Narrow {
-        row = row.push(sidebar(pal, app));
+    if shape != Shape::Narrow && app.sidebar {
+        row = row.push(sidebar(app, false));
     }
     row = row.push(middle.width(Length::Fill).height(Length::Fill));
     if shape == Shape::Wide {
@@ -655,11 +730,35 @@ pub fn window(app: &Viewer) -> Element<'_, Message> {
                 .height(Length::Fill),
         );
     }
-    if !app.offers_key() {
-        return row.into();
+    let search = (!app.search_in_header()).then(|| {
+        container(search_field(app))
+            .padding(Padding::from([0, 8]))
+            .height(SEARCH_H)
+    });
+    let offer = app
+        .offers_key()
+        .then(|| container(key_offer(pal, app)).padding(Padding::from([0, 8, 8, 8])));
+    let panes = widget::Column::new()
+        .push_maybe(search)
+        .push_maybe(offer)
+        .push(row.height(Length::Fill));
+    // The stack is there without the overlay too, so the panes keep their place in it.
+    let mut layers = cosmic::iced::widget::stack([panes.into()])
+        .width(Length::Fill)
+        .height(Length::Fill);
+    if shape == Shape::Narrow && app.sidebar_over {
+        let scrim = widget::mouse_area(
+            widget::space::horizontal()
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
+        .on_press(Message::ToggleSidebar);
+        layers = layers.push(
+            widget::Row::new()
+                .padding(Padding::from([0, 0, 8, 8]))
+                .push(cosmic::iced::widget::opaque(sidebar(app, true)))
+                .push(scrim),
+        );
     }
-    widget::Column::new()
-        .push(container(key_offer(pal, app)).padding(Padding::from([0, 8, 8, 8])))
-        .push(row.height(Length::Fill))
-        .into()
+    layers.into()
 }

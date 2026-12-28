@@ -28,8 +28,8 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$work/home" "$work/config" "$work/state" "$work/data"
 # A pick is set to only copy; how it reaches an app is tools/insert-check.sh's.
-mkdir -p "$work/config/cosmic/io.github.prestonbrown.cosmic-ext-characters/v1"
-echo true > "$work/config/cosmic/io.github.prestonbrown.cosmic-ext-characters/v1/copy_only"
+mkdir -p "$work/config/cosmic/dev.kuiperbelt.Characters/v1"
+echo true > "$work/config/cosmic/dev.kuiperbelt.Characters/v1/copy_only"
 vdesk start ${W}x${H} > /dev/null
 own_runtime "$work"
 outer=$XDG_RUNTIME_DIR/$(sed -n 's/^WAYLAND_DISPLAY=//p' "$XDG_RUNTIME_DIR/vdesk-$VDESK_NAME/env")
@@ -49,6 +49,15 @@ dclick() { pointer "move $1 $2" "wait 0.25" "move $(($1 + 1)) $2" "wait 0.1" "do
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; fail=1; fi; }
 paste() { env_run wl-paste -n 2> /dev/null || true; }
+# The pids of this run's processes whose command line matches $1. Other viewers and clipboard
+# holders may run on the machine; only ours have this run's socket in their environment.
+mine() {
+  local p
+  for p in $(pgrep -f -- "$1" || true); do
+    if tr '\0' '\n' 2> /dev/null < "/proc/$p/environ" | grep -qxF "CHARACTERS_SOCKET=$sock"; then echo "$p"; fi
+  done
+}
+running() { mine "$1" | wc -l; }
 
 # The popup: a symbol found by its code is the only cell, and a click on it copies it.
 env_run bash -c "'$bin' serve > '$log' 2>&1 & echo \$! > '$work/serve.pid'"
@@ -67,7 +76,7 @@ vdesk type "zebraq"; sleep 0.4
 click 710 558
 sleep 1.5
 check "the expand button starts the viewer" "1" "$(grep -c 'viewer started' "$log" || true)"
-viewer_pid=$(pgrep -f -- "cosmic-ext-characters viewer --search zebraq" | head -n 1 || true)
+viewer_pid=$(mine "cosmic-ext-characters viewer --search zebraq" | head -n 1)
 [ -n "$viewer_pid" ] && echo "ok   the viewer runs with the query (pid $viewer_pid)" || { echo "FAIL the viewer did not start with the query"; fail=1; }
 # An ignored SIGCHLD survives exec and would make fc-list fail inside the viewer.
 ign=$(awk '/SigIgn/ {print $2}' "/proc/${viewer_pid:-0}/status" 2> /dev/null || echo 0)
@@ -82,46 +91,48 @@ env_run bash -c "'$bin' viewer > '$work/viewer.log' 2>&1 & echo \$! > '$work/vie
 sleep 0.3
 confirm_runtime "$(cat "$work/viewer.pid")" "$work/run"
 for _ in $(seq 100); do
-  [ -s "$work/viewer.pid" ] && vdesk sh swaymsg -t get_tree 2> /dev/null | grep -q cosmic_ext_characters && break
+  [ -s "$work/viewer.pid" ] && vdesk sh swaymsg -t get_tree 2> /dev/null | grep -qF dev.kuiperbelt.Characters && break
   sleep 0.1
 done
 sleep 1
 pids+=("$(cat "$work/viewer.pid")")
-click 97 510
-dclick 277 107
+# The symbol sets are below the emoji groups: the sidebar is scrolled to its end.
+pointer "move 100 500" "wait 0.2" "scroll 40" "wait 0.8"
+click 87 533
+dclick 284 107
 check "a double-click copies the cell of the chosen set (Greek)" "Ͱ" "$(paste)"
-click 325 107
+click 331 107
 vdesk key Return; sleep 0.4
 check "a click selects and Enter copies" "ͱ" "$(paste)"
-click 860 633
+click 860 678
 check "Copy U+ code copies the code" "U+0371" "$(paste)"
-click 983 633
+click 983 678
 check "Copy HTML copies the entity" "&#x371;" "$(paste)"
-click 95 269
-dclick 277 107
+click 97 333
+dclick 284 107
 check "the Currency set starts with the dollar sign" "\$" "$(paste)"
 
 # A second start hands over to the open viewer: no second window, and the query reaches it.
-windows() { vdesk sh swaymsg -t get_tree 2> /dev/null | grep -c '"app_id": "[^"]*characters' || true; }
+windows() { vdesk sh swaymsg -t get_tree 2> /dev/null | grep -c '"app_id": "dev\.kuiperbelt\.Characters"' || true; }
 before=$(windows)
 check "the viewer window is found in the window tree" "1" "$([ "$before" -ge 1 ] && echo 1 || echo 0)"
 env_run "$bin" viewer --search "U+2192"
 sleep 0.8
 check "a second viewer start opens no second window" "$before" "$(windows)"
-check "a second viewer start leaves one viewer process" "1" "$(pgrep -fc -- "cosmic-ext-characters viewer" || true)"
+check "a second viewer start leaves one viewer process" "1" "$(running "cosmic-ext-characters viewer")"
 vdesk key Return; sleep 0.4
 check "the open viewer searched for the new query" "→" "$(paste)"
 vdesk shot "$work/after.png" > /dev/null
 
 # The settings page: the switch is saved at once, for the popup's next opening.
-at_cursor() { cat "$work/config/cosmic/io.github.prestonbrown.cosmic-ext-characters/v1/at_cursor" 2> /dev/null || true; }
+at_cursor() { cat "$work/config/cosmic/dev.kuiperbelt.Characters/v1/at_cursor" 2> /dev/null || true; }
 check "opening at the text cursor is off until it is chosen" "" "$(at_cursor | sed 's/false//')"
 vdesk sh wtype -M ctrl , -m ctrl; sleep 0.8
 click 1012 280
 check "the switch on the settings page turns it on" "true" "$(at_cursor)"
 click 1012 280
 check "and off" "false" "$(at_cursor)"
-copy_only() { cat "$work/config/cosmic/io.github.prestonbrown.cosmic-ext-characters/v1/copy_only" 2> /dev/null || true; }
+copy_only() { cat "$work/config/cosmic/dev.kuiperbelt.Characters/v1/copy_only" 2> /dev/null || true; }
 click 1012 181
 check "Insert into the app, switched on, is saved" "false" "$(copy_only)"
 click 1012 181
@@ -141,9 +152,9 @@ check "and the drawer is gone: Enter copies again" "→" "$(paste)"
 check "the viewer logged no error" "0" "$(grep -c 'error' "$work/viewer.log" || true)"
 
 # The copy outlives the viewer, and only the latest copy keeps a holder process.
-check "one clipboard holder is left, for the latest copy" "1" "$(pgrep -fc -- "cosmic-ext-characters hold-clipboard" || true)"
+check "one clipboard holder is left, for the latest copy" "1" "$(running "cosmic-ext-characters hold-clipboard")"
 kill "$(cat "$work/viewer.pid")" 2> /dev/null || true
 sleep 0.8
-check "the viewer is gone" "0" "$(pgrep -fc -- "cosmic-ext-characters viewer" || true)"
+check "the viewer is gone" "0" "$(running "cosmic-ext-characters viewer")"
 check "a copy made in the viewer survives closing it" "→" "$(paste)"
 exit $fail

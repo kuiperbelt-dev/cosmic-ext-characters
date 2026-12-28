@@ -3,10 +3,11 @@
 use cosmic::iced::window;
 
 use super::chooser::{Chooser, MenuRow, Target};
-use super::content::{Picked, build_content};
+use super::content::build_content;
+use super::offer::Offer;
 use crate::focus::Lookup;
 use crate::layout;
-use crate::model::{Content, Kind, Pos};
+use crate::model::{Content, Kind, Picked, Pos};
 use crate::settings::Config;
 
 /// Everything the popup holds while it is on screen. Dropped on hide.
@@ -14,15 +15,13 @@ pub struct Popup {
     pub id: window::Id,
     pub query: String,
     pub content: Content,
-    /// Symbols that match the query but did not fit in the list.
-    pub more_symbols: usize,
     pub top: usize,
     pub sel: Option<Pos>,
     pub config: Config,
     /// What had the focus when the popup opened.
     pub window: Lookup,
     /// "Frequently used" as table indices, read when the popup opened.
-    recents: Vec<u16>,
+    recents: Vec<u32>,
     /// The skin tone popover, while it is open.
     pub chooser: Option<Chooser>,
     /// The toast offering to put back the tones just reset.
@@ -32,8 +31,12 @@ pub struct Popup {
     /// The emoji the pointer is pressing, and which press it is.
     pub(super) held: Option<(Pos, u64)>,
     presses: u64,
-    /// Shows "Copied" in the status line after Shift+Enter.
-    pub flash: bool,
+    /// What the status line says was copied, after a pick that left the popup open.
+    pub flash: Option<Vec<String>>,
+    /// Where the pointer was last heard of, on the panel.
+    pointer: Option<(i32, i32)>,
+    /// The query is to be selected once the field has the keyboard, so typing replaces it.
+    pub(super) reselect: bool,
     /// A character that could not be inserted. This popup holds the keyboard, so it can copy the
     /// character once it has the keyboard, and only then say so.
     pub(super) copy: Option<PendingCopy>,
@@ -44,6 +47,8 @@ pub struct Popup {
     pub(super) sent_us: Option<u128>,
     /// How much of the panel there is room for.
     pub shape: layout::Shape,
+    /// The line about Super+;, while there is one.
+    offer: Option<Offer>,
 }
 
 /// The single emojis' tones as they were before "Reset tones".
@@ -68,17 +73,19 @@ pub struct Resume {
     pub(super) query: String,
     pub(super) top: usize,
     pub(super) sel: Option<Pos>,
+    /// Super+; was set up in this popup, which keeps saying so.
+    pub(super) key_set: bool,
 }
 
 impl Popup {
     pub(super) fn new(
         id: window::Id,
         sent_us: u128,
-        recents: Vec<u16>,
+        recents: Vec<u32>,
         config: Config,
         window: Lookup,
     ) -> Popup {
-        let (content, more_symbols) = build_content("", &recents);
+        let content = build_content("", &recents);
         let sel = content.first_cell();
         Popup {
             id,
@@ -86,7 +93,6 @@ impl Popup {
             sel,
             top: 0,
             content,
-            more_symbols,
             config,
             window,
             recents,
@@ -95,23 +101,21 @@ impl Popup {
             help: false,
             held: None,
             presses: 0,
-            flash: false,
+            flash: None,
+            pointer: None,
+            reselect: false,
             copy: None,
             silent: false,
             size_logged: false,
             sent_us: Some(sent_us),
             shape: layout::Shape::FULL,
+            offer: None,
         }
     }
 
     /// What the selected cell holds.
     pub fn selected(&self) -> Option<Picked> {
-        let pos = self.sel?;
-        let item = self.content.item_at(pos)?;
-        match self.content.kind_at(pos)? {
-            Kind::Symbols => Some(Picked::Symbol(item)),
-            _ => Some(Picked::Emoji(item)),
-        }
+        self.content.picked_at(self.sel?)
     }
 
     /// The emoji under the selection, if the selected cell is one.
@@ -125,20 +129,38 @@ impl Popup {
 
     pub fn set_query(&mut self, query: String) {
         self.query = query;
-        (self.content, self.more_symbols) = build_content(&self.query, &self.recents);
+        self.content = build_content(&self.query, &self.recents);
         self.top = 0;
         self.sel = self.content.first_cell();
-        self.flash = false;
+        self.flash = None;
         self.chooser = None;
         self.help = false;
         self.held = None;
     }
 
+    /// The line about Super+;, unless the panel is too short for it.
+    pub fn offer(&self) -> Option<&Offer> {
+        self.offer
+            .as_ref()
+            .filter(|_| self.shape.grid_h >= layout::OFFER_H + layout::MIN_GRID_H)
+    }
+
+    pub fn set_offer(&mut self, offer: Option<Offer>) {
+        self.offer = offer;
+        self.scroll_to_selection();
+    }
+
+    /// The height the rows scroll in: the panel's grid, less the line about Super+;.
+    pub fn grid_h(&self) -> u32 {
+        match self.offer() {
+            Some(_) => self.shape.grid_h - layout::OFFER_H,
+            None => self.shape.grid_h,
+        }
+    }
+
     fn scroll_to_selection(&mut self) {
         if let Some(sel) = self.sel {
-            self.top = self
-                .content
-                .top_to_show(self.top, sel.row, self.shape.grid_h);
+            self.top = self.content.top_to_show(self.top, sel.row, self.grid_h());
         }
     }
 
@@ -155,12 +177,12 @@ impl Popup {
             self.sel = Some(self.content.step_down(sel, rows));
             self.scroll_to_selection();
         }
-        self.flash = false;
+        self.flash = None;
     }
 
     /// Moves by the rows in view, less one.
     pub fn page(&mut self, down: bool) {
-        let rows = (self.shape.grid_h / layout::CELL).saturating_sub(1).max(1) as i32;
+        let rows = (self.grid_h() / layout::CELL).saturating_sub(1).max(1) as i32;
         self.move_by(if down { rows } else { -rows });
     }
 
@@ -169,11 +191,11 @@ impl Popup {
             self.sel = Some(self.content.step_across(sel, forward));
             self.scroll_to_selection();
         }
-        self.flash = false;
+        self.flash = None;
     }
 
     pub fn scroll(&mut self, rows: i32) {
-        let max = self.content.max_top(self.shape.grid_h) as i32;
+        let max = self.content.max_top(self.grid_h()) as i32;
         self.top = (self.top as i32 + rows).clamp(0, max) as usize;
         self.chooser = None;
         self.held = None;
@@ -187,10 +209,9 @@ impl Popup {
 
     /// The emoji with skin tones in the cell at `pos`.
     pub fn toned_at(&self, pos: Pos) -> Option<usize> {
-        if self.content.kind_at(pos)? == Kind::Symbols {
+        let Picked::Emoji(emoji) = self.content.picked_at(pos)? else {
             return None;
-        }
-        let emoji = self.content.item_at(pos)?;
+        };
         characters_data::get(emoji)
             .is_some_and(|e| e.has_tones())
             .then_some(emoji)
@@ -206,7 +227,7 @@ impl Popup {
         };
         self.sel = Some(pos);
         self.held = None;
-        self.flash = false;
+        self.flash = None;
         self.help = false;
         self.chooser = Some(Chooser::new(
             Target::Own { emoji, at: pos },
@@ -240,6 +261,9 @@ impl Popup {
         }
         rows.push(MenuRow::Insert);
         rows.push(MenuRow::Shortcuts);
+        if self.offer == Some(Offer::Ask) {
+            rows.push(MenuRow::SetKey);
+        }
         self.help = false;
         self.chooser = Some(Chooser::new(
             Target::Default,
@@ -259,7 +283,7 @@ impl Popup {
         self.presses += 1;
         self.held = Some((pos, self.presses));
         self.sel = Some(pos);
-        self.flash = false;
+        self.flash = None;
         self.presses
     }
 
@@ -277,11 +301,25 @@ impl Popup {
         }
     }
 
+    /// The pointer is at `at` within the cell at `pos`. It takes the selection only once it has
+    /// moved: cells that appear or change under a pointer that rests leave the selection alone.
+    pub fn hover(&mut self, pos: Pos, at: (f32, f32)) {
+        let cell = self.cell_box(pos);
+        let now = (cell.x as i32 + at.0 as i32, cell.y as i32 + at.1 as i32);
+        let moved = self.pointer.is_some_and(|was| was != now);
+        self.pointer = Some(now);
+        if moved && self.sel != Some(pos) {
+            self.sel = Some(pos);
+            self.flash = None;
+        }
+    }
+
     pub fn snapshot(&self) -> Resume {
         Resume {
             query: self.query.clone(),
             top: self.top,
             sel: self.sel,
+            key_set: self.offer == Some(Offer::Done),
         }
     }
 
@@ -289,10 +327,29 @@ impl Popup {
     /// far as the content still has them.
     pub fn restore(&mut self, r: Resume) {
         self.set_query(r.query);
-        self.top = r.top.min(self.content.max_top(self.shape.grid_h));
+        self.reselect = true;
+        if r.key_set {
+            self.offer = Some(Offer::Done);
+        }
+        self.top = r.top.min(self.content.max_top(self.grid_h()));
         if let Some(sel) = r.sel.filter(|&s| self.content.item_at(s).is_some()) {
             self.sel = Some(sel);
         }
+    }
+
+    /// Goes `by` categories on from the one the selection is in, around at both ends. A search has
+    /// no categories.
+    pub fn step_category(&mut self, by: i32) {
+        if !self.query.trim().is_empty() {
+            return;
+        }
+        let row = self.sel.map_or(self.top, |s| s.row);
+        let Some(at) = self.content.section_at(row) else {
+            return;
+        };
+        let count = self.content.sections().len() as i32;
+        let next = (at as i32 + by).rem_euclid(count) as usize;
+        self.jump_to(self.content.sections()[next].kind);
     }
 
     pub fn jump_to(&mut self, kind: Kind) {
@@ -302,7 +359,7 @@ impl Popup {
         self.chooser = None;
         self.held = None;
         let header = self.content.section_row(s);
-        self.top = header.min(self.content.max_top(self.shape.grid_h));
+        self.top = header.min(self.content.max_top(self.grid_h()));
         self.sel = Some(Pos {
             row: header + 1,
             col: 0,
@@ -324,7 +381,7 @@ mod tests {
             Lookup::Unsupported,
         );
         p.set_query("U+2192".into());
-        let c = p.content.section_of(Kind::Symbols).unwrap();
+        let c = p.content.section_of(Kind::Top).unwrap();
         p.sel = Some(Pos {
             row: p.content.section_row(c) + 1,
             col: 0,
@@ -376,6 +433,7 @@ mod tests {
             query: "zzzzqq".into(),
             top: 5,
             sel: Some(Pos { row: 9, col: 3 }),
+            key_set: false,
         });
         assert_eq!(b.top, 0);
         assert_eq!(b.sel, None);
@@ -427,6 +485,49 @@ mod tests {
             .map(|r| r.height())
             .sum();
         assert!(shown <= layout::GRID_H, "the selected row is fully in view");
+    }
+
+    #[test]
+    fn category_keys_go_round_every_category_the_last_one_too() {
+        let mut p = Popup::new(
+            window::Id::unique(),
+            0,
+            vec![3, 4],
+            Config::default(),
+            Lookup::Unsupported,
+        );
+        p.step_category(1);
+        assert_eq!(p.content.kind_at(p.sel.unwrap()), Some(Kind::Group(0)));
+        p.step_category(-1);
+        p.step_category(-1);
+        // Flags, at the very end, where the view cannot put its title on top.
+        assert_eq!(p.content.kind_at(p.sel.unwrap()), Some(Kind::Group(8)));
+        p.step_category(1);
+        assert_eq!(p.content.kind_at(p.sel.unwrap()), Some(Kind::Recents));
+    }
+
+    #[test]
+    fn a_resting_pointer_takes_the_selection_only_once_it_moves() {
+        let mut p = Popup::new(
+            window::Id::unique(),
+            0,
+            vec![],
+            Config::default(),
+            Lookup::Unsupported,
+        );
+        let first = p.sel;
+        let other = Pos { row: 2, col: 3 };
+        p.hover(other, (10.0, 10.0));
+        assert_eq!(p.sel, first, "the popup opened under the pointer");
+        p.hover(other, (10.0, 10.0));
+        assert_eq!(p.sel, first);
+        p.hover(other, (11.0, 10.0));
+        assert_eq!(p.sel, Some(other));
+        // New results under the pointer, which has not moved on the panel.
+        p.set_query("heart".into());
+        let first = p.sel;
+        p.hover(other, (11.0, 10.0));
+        assert_eq!(p.sel, first);
     }
 
     #[test]

@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT = os.path.join(ROOT, "THIRD-PARTY-LICENSES.md")
 LICENSE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|UNLICENSE|NOTICE)", re.I)
 OWN_CRATES = {"cosmic-ext-characters", "characters-data", "cosmic-shortcuts", "emoji-coverage",
-              "cosmic-blur-shape", "text-insert"}
+              "cosmic-blur-shape", "text-insert", "cosmic-ext-parts", "cosmic-ext-new-id"}
 
 # Licenses whose terms allow linking into a GPL-3.0-or-later program. Permissive ones
 # need only their notice kept; MPL-2.0 files stay under MPL-2.0 (no changes are made to

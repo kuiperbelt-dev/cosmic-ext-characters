@@ -1,5 +1,5 @@
 name := 'cosmic-ext-characters'
-export APPID := 'io.github.prestonbrown.cosmic-ext-characters'
+export APPID := 'dev.kuiperbelt.Characters'
 
 rootdir := ''
 prefix := '/usr'
@@ -19,6 +19,11 @@ autostart-dst := clean(rootdir / '/etc') / 'xdg' / 'autostart' / (APPID + '.desk
 
 metainfo-src := 'res' / (APPID + '.metainfo.xml')
 metainfo-dst := base-dir / 'share' / 'metainfo' / (APPID + '.metainfo.xml')
+
+# The desktop file under the ID up to version 0.1.1, hidden. See res/before.
+before := 'io.github.prestonbrown.cosmic-ext-characters.desktop'
+before-src := 'res' / 'before' / before
+before-dst := base-dir / 'share' / 'applications' / before
 
 man-src := 'res' / name + '.1'
 man-dst := base-dir / 'share' / 'man' / 'man1' / (name + '.1')
@@ -60,6 +65,7 @@ fmt:
 install:
     install -Dm0755 {{bin-src}} {{bin-dst}}
     install -Dm0644 {{desktop-src}} {{desktop-dst}}
+    install -Dm0644 {{before-src}} {{before-dst}}
     install -Dm0644 {{metainfo-src}} {{metainfo-dst}}
     install -Dm0644 {{man-src}} {{man-dst}}
     install -Dm0644 {{autostart-src}} {{autostart-dst}}
@@ -67,7 +73,7 @@ install:
     install -Dm0644 {{icon-symbolic-src}} {{icon-symbolic-dst}}
 
 uninstall:
-    rm -f {{bin-dst}} {{desktop-dst}} {{metainfo-dst}} {{man-dst}} {{autostart-dst}} {{icon-dst}} {{icon-symbolic-dst}}
+    rm -f {{bin-dst}} {{desktop-dst}} {{before-dst}} {{metainfo-dst}} {{man-dst}} {{autostart-dst}} {{icon-dst}} {{icon-symbolic-dst}}
 
 vendor:
     #!/usr/bin/env bash

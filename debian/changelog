@@ -1,3 +1,13 @@
+cosmic-ext-characters (0.1.3) unstable; urgency=medium
+
+  * New sidebar, File, Edit and View menus, and panels beside the grid in the
+    character viewer.
+  * About has a link to send feedback.
+  * Fixed a crash of the popup after it had been idle for a while, for example
+    when the keyboard layout changed.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Mon, 28 Dec 2026 10:00:00 -0500
+
 cosmic-ext-characters (0.1.2) unstable; urgency=medium
 
   * Double-clicking an entry in a menu no longer closes the app.

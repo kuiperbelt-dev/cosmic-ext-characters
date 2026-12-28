@@ -23,6 +23,9 @@ fn app_with_popup() -> Characters {
         hides: 0,
         inserting: false,
         pending_copy: None,
+        collected: Vec::new(),
+        shift: false,
+        keys: None,
         caret: AtCursor::default(),
     }
 }
@@ -164,7 +167,7 @@ fn shift_enter_in_the_popover_keeps_the_popup_open() {
     let p = app.popup.as_ref().expect("stays");
     assert!(p.chooser.is_none());
     assert_eq!(p.config.override_for("👋"), Some(1));
-    assert!(p.flash, "the status line says it was copied");
+    assert!(p.flash.is_some(), "the status line says it was copied");
 }
 
 #[test]
@@ -352,7 +355,7 @@ fn shift_enter_brings_the_popup_back_as_it_was() {
     come_back(&mut app);
     let p = app.popup.as_ref().unwrap();
     assert_eq!(Some((p.query.clone(), p.top, p.sel)), before);
-    assert!(!p.silent && !p.flash);
+    assert!(!p.silent && p.flash.is_none());
     assert!(app.resume.is_none(), "the saved view is used once");
 }
 
@@ -409,7 +412,7 @@ fn a_failed_shift_enter_copies_and_keeps_the_popup() {
     assert!(!app.popup.as_ref().unwrap().silent);
     let _ = app.handle(Message::Focused(id));
     let p = app.popup.as_ref().expect("stays");
-    assert!(p.flash, "the status line says it was copied");
+    assert!(p.flash.is_some(), "the status line says it was copied");
     assert!(app.toast.is_none());
 }
 
@@ -705,4 +708,120 @@ fn the_undo_offer_ends_with_its_own_timer_only() {
     let _ = app.handle(Message::UndoGone(undo.n));
     let _ = app.handle(Message::UndoReset);
     assert!(Config::load().tone_overrides.is_empty(), "too late to undo");
+}
+
+/// An app whose Super+; is looked up in a scratch folder, with a popup open.
+fn app_offering(dir: &std::path::Path) -> Characters {
+    let mut app = app_hidden();
+    app.keys = Some(crate::keys::Setup {
+        paths: cosmic_shortcuts::Paths {
+            user: dir.join("config/v1"),
+            system: vec![dir.join("data/v1")],
+        },
+        receipt: dir.join("state/receipt"),
+        program: crate::keys::BINARY.into(),
+    });
+    let _ = app.show(0, Lookup::Unsupported);
+    app
+}
+
+fn offer(app: &Characters) -> Option<&Offer> {
+    app.popup.as_ref().and_then(Popup::offer)
+}
+
+fn shortcuts(dir: &std::path::Path) -> String {
+    std::fs::read_to_string(dir.join("config/v1/custom")).unwrap_or_default()
+}
+
+#[test]
+fn the_popup_offers_the_key_sets_it_up_says_so_and_undoes_it() {
+    let (_turn, _) = app_copying();
+    let d = tempfile::tempdir().unwrap();
+    let mut app = app_offering(d.path());
+    assert_eq!(offer(&app), Some(&Offer::Ask));
+    // The line takes 44 of the grid's 296.
+    assert_eq!(app.popup.as_ref().unwrap().grid_h(), 252);
+    let _ = app.handle(Message::Offer(OfferAction::SetUp));
+    assert_eq!(offer(&app), Some(&Offer::Done));
+    assert!(shortcuts(d.path()).contains("cosmic-ext-characters toggle"));
+    let _ = app.handle(Message::Offer(OfferAction::Undo));
+    assert_eq!(offer(&app), Some(&Offer::Ask));
+    assert!(!shortcuts(d.path()).contains("Spawn"));
+}
+
+#[test]
+fn not_now_takes_the_line_away_for_good() {
+    let (_turn, _) = app_copying();
+    let d = tempfile::tempdir().unwrap();
+    let mut app = app_offering(d.path());
+    let _ = app.handle(Message::Offer(OfferAction::NotNow));
+    assert_eq!(offer(&app), None);
+    assert_eq!(app.popup.as_ref().unwrap().grid_h(), 296);
+    assert_eq!(offer(&app_offering(d.path())), None);
+    assert_eq!(shortcuts(d.path()), "");
+}
+
+#[test]
+fn a_key_something_else_has_is_named_and_left_alone() {
+    let (_turn, _) = app_copying();
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("config/v1")).unwrap();
+    let theirs = "{\n    (modifiers: [Super], key: \"semicolon\"): Spawn(\"their-picker\"),\n}\n";
+    std::fs::write(d.path().join("config/v1/custom"), theirs).unwrap();
+    let mut app = app_offering(d.path());
+    assert_eq!(offer(&app), Some(&Offer::Taken("their-picker".into())));
+    let _ = app.handle(Message::Offer(OfferAction::SetUp));
+    assert_eq!(shortcuts(d.path()), theirs);
+}
+
+#[test]
+fn several_copied_with_the_popup_open_add_up_and_a_new_popup_starts_over() {
+    let (_turn, mut app) = app_copying();
+    let grinning = characters_data::find("😀").unwrap().index();
+    for emoji in [thumbs_up(), grinning, thumbs_up()] {
+        let _ = app.handle(Message::Activate {
+            emoji,
+            keep_open: true,
+            copy: false,
+        });
+    }
+    assert_eq!(app.collected.concat(), "👍😀👍");
+    let shown = app.popup.as_ref().unwrap().flash.clone().unwrap();
+    assert_eq!(shown, ["👍", "😀", "👍"]);
+    let _ = app.hide();
+    let _ = app.request_show(now_us());
+    assert!(app.collected.is_empty());
+}
+
+#[test]
+fn what_could_not_be_inserted_adds_up_across_the_popups_that_come_back() {
+    let (_turn, mut app) = app_inserting();
+    let grinning = characters_data::find("😀").unwrap().index();
+    for emoji in [thumbs_up(), grinning] {
+        let _ = app.handle(Message::Activate {
+            emoji,
+            keep_open: true,
+            copy: false,
+        });
+        delivered(&mut app, true, true);
+        let id = come_back(&mut app);
+        let _ = app.handle(Message::Focused(id));
+    }
+    // `delivered` reports the thumbs up both times.
+    assert_eq!(app.collected, ["👍", "👍"]);
+    assert!(
+        app.popup.as_ref().unwrap().reselect,
+        "typing replaces the old query"
+    );
+}
+
+#[test]
+fn a_click_with_shift_held_leaves_the_popup_open() {
+    let (_turn, mut app) = app_copying();
+    let _ = app.handle(Message::Shift(true));
+    pick(&mut app, false, false);
+    assert!(app.popup.is_some());
+    let _ = app.handle(Message::Shift(false));
+    pick(&mut app, false, false);
+    assert!(app.popup.is_none());
 }

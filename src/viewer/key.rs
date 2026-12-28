@@ -1,5 +1,8 @@
 //! Super+; in the viewer: the line that offers it while it is not set, and the switch in Settings.
 
+use cosmic::iced::keyboard::{Key as Pressed, Modifiers, key::Named};
+use cosmic_shortcuts::Binding;
+
 use super::app::Viewer;
 use crate::keys::{self, Setup, State};
 use crate::log;
@@ -9,9 +12,15 @@ use crate::log;
 pub enum KeyMessage {
     SetUp,
     NotNow,
+    /// Takes back what "Set up" did just now.
+    Undo,
     Switch(bool),
     /// Takes the key from what has it.
     Replace,
+    /// "Use another key…": the next key press is the shortcut.
+    Record,
+    /// Stops waiting for that press.
+    Cancel,
 }
 
 /// The key as the viewer last saw it.
@@ -22,8 +31,14 @@ pub struct Key {
     answered: bool,
     /// The line is kept away, as check scripts ask.
     quiet: bool,
+    /// "Set up" was pressed in this window, whose line keeps saying what came of it.
+    pub just_set: bool,
     /// The last change did not happen.
     pub failed: bool,
+    /// The next key press is taken as the shortcut.
+    pub recording: bool,
+    /// The key just pressed there, and what already has it.
+    pub refused: Option<(String, String)>,
 }
 
 /// The line's height with the space under it: one row, or two where there is no room for one.
@@ -41,7 +56,10 @@ impl Viewer {
             state: None,
             answered: false,
             quiet: !line,
+            just_set: false,
             failed: false,
+            recording: false,
+            refused: None,
         });
         self.refresh_key();
     }
@@ -60,7 +78,12 @@ impl Viewer {
 
     pub fn offers_key(&self) -> bool {
         self.key.as_ref().is_some_and(|k| {
-            !k.quiet && !k.answered && k.state.as_ref().is_some_and(|s| *s != State::Ours)
+            !k.quiet
+                && (k.just_set
+                    || !k.answered
+                        && k.state
+                            .as_ref()
+                            .is_some_and(|s| !matches!(s, State::Ours | State::Elsewhere(_))))
         })
     }
 
@@ -77,6 +100,8 @@ impl Viewer {
         let Some(key) = &mut self.key else {
             return;
         };
+        key.refused = None;
+        key.recording = message == KeyMessage::Record;
         let setup = &key.setup;
         // A key that something else has is refused without an error, and shows as taken.
         let done = match message {
@@ -90,12 +115,86 @@ impl Viewer {
                 setup.mark_answered();
                 Ok(())
             }
+            KeyMessage::Undo => keys::switch_off(setup).map(|()| setup.unmark_answered()),
+            KeyMessage::Record | KeyMessage::Cancel => Ok(()),
         };
         key.failed = done
             .map_err(|e| log(&format!("the shortcut was not changed: {e}")))
             .is_err();
         self.refresh_key();
+        if let Some(key) = &mut self.key {
+            key.just_set = match message {
+                KeyMessage::SetUp => key.state == Some(State::Ours),
+                KeyMessage::Undo | KeyMessage::Switch(_) | KeyMessage::NotNow => false,
+                KeyMessage::Replace | KeyMessage::Record | KeyMessage::Cancel => key.just_set,
+            };
+        }
+        self.refit();
     }
+
+    pub fn recording_key(&self) -> bool {
+        self.key.as_ref().is_some_and(|k| k.recording)
+    }
+
+    /// A key press while a shortcut is being recorded. Escape gives up; a press that cannot be a
+    /// shortcut is waited out.
+    pub fn record_key(&mut self, pressed: &Pressed, modifiers: Modifiers) {
+        if *pressed == Pressed::Named(Named::Escape) {
+            return self.change_key(KeyMessage::Cancel);
+        }
+        let (Some(key), Some(binding)) = (&mut self.key, chord(pressed, modifiers)) else {
+            return;
+        };
+        key.recording = false;
+        let setup = &key.setup;
+        let done = keys::key_state(setup, &binding).and_then(|state| match state {
+            State::Taken(what) => {
+                key.refused = Some((keys::label(&binding), what));
+                Ok(())
+            }
+            _ => keys::install_on(setup, &binding, false).map(drop),
+        });
+        key.failed = done
+            .map_err(|e| log(&format!("the shortcut was not changed: {e}")))
+            .is_err();
+        self.refresh_key();
+    }
+}
+
+/// The shortcut a press stands for: a letter, digit, sign or function key held with Super, Ctrl
+/// or Alt.
+fn chord(pressed: &Pressed, modifiers: Modifiers) -> Option<Binding> {
+    let held = [
+        (modifiers.logo(), "Super"),
+        (modifiers.control(), "Ctrl"),
+        (modifiers.alt(), "Alt"),
+    ];
+    if !held.iter().any(|(down, _)| *down) {
+        return None;
+    }
+    let name = match pressed {
+        Pressed::Character(c) if c == " " => "space".to_owned(),
+        Pressed::Character(c) => keys::PUNCTUATION
+            .iter()
+            .find(|(sign, _)| sign == c)
+            .map_or_else(|| c.to_string(), |(_, name)| (*name).to_owned()),
+        Pressed::Named(n) => {
+            let name = format!("{n:?}");
+            let number = name.strip_prefix('F')?;
+            number.parse::<u8>().ok()?;
+            name
+        }
+        _ => return None,
+    };
+    let mut text = String::new();
+    for (down, word) in held.into_iter().chain([(modifiers.shift(), "Shift")]) {
+        if down {
+            text.push_str(word);
+            text.push('+');
+        }
+    }
+    text.push_str(&name);
+    Binding::parse(&text).ok()
 }
 
 #[cfg(test)]

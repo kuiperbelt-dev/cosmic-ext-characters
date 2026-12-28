@@ -25,6 +25,8 @@ pub enum MenuRow {
     /// The switch between inserting into the app and only copying.
     Insert,
     Shortcuts,
+    /// Sets Super+; up, while the popup offers it.
+    SetKey,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

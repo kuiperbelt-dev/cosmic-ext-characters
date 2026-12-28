@@ -16,6 +16,9 @@ pub struct Hidden {
     gone: Vec<usize>,
     /// Drawn plain but not in every skin tone, so listed without tones.
     untoned: Vec<usize>,
+    /// Symbols and letters (indices into the Unicode tables, ascending) that no installed font
+    /// draws.
+    no_font: Vec<usize>,
 }
 
 impl Hidden {
@@ -40,9 +43,12 @@ impl Hidden {
         }
         let mut found = Hidden::default();
         for line in lines {
-            match line.strip_prefix(UNTONED) {
-                Some(index) => found.untoned.push(index.parse().ok()?),
-                None => found.gone.push(line.parse().ok()?),
+            if let Some(index) = line.strip_prefix(UNTONED) {
+                found.untoned.push(index.parse().ok()?);
+            } else if let Some(index) = line.strip_prefix(NO_FONT) {
+                found.no_font.push(index.parse().ok()?);
+            } else {
+                found.gone.push(line.parse().ok()?);
             }
         }
         // An old font lacks a few. One that lacks most is damaged, and hiding by it would empty the
@@ -51,6 +57,7 @@ impl Hidden {
             return None;
         }
         found.gone.sort_unstable();
+        found.no_font.sort_unstable();
         Some(found)
     }
 
@@ -61,6 +68,11 @@ impl Hidden {
     pub fn has(&self, index: usize) -> bool {
         self.gone.binary_search(&index).is_ok()
     }
+
+    /// Whether the character at `index` of the Unicode tables would show as a box.
+    pub fn lacks_font(&self, index: usize) -> bool {
+        self.no_font.binary_search(&index).is_ok()
+    }
 }
 
 /// What is known to be left out.
@@ -68,6 +80,7 @@ pub fn hidden() -> &'static Hidden {
     static NONE: Hidden = Hidden {
         gone: Vec::new(),
         untoned: Vec::new(),
+        no_font: Vec::new(),
     };
     HIDDEN.get().unwrap_or(&NONE)
 }
@@ -78,6 +91,8 @@ pub const COMMAND: &str = "missing-emoji";
 const HEADER: &str = "missing";
 /// Marks a line of `print_missing` for an entry drawn plain only.
 const UNTONED: &str = "untoned ";
+/// Marks a line for a character of the Unicode tables that no font draws.
+const NO_FONT: &str = "nofont ";
 
 /// Asks a child about the font without holding up anything else.
 pub fn start() {
@@ -91,9 +106,10 @@ pub fn start() {
                 return;
             };
             crate::log(&format!(
-                "emoji font: {} not drawn, {} without tones, {:.1} ms",
+                "fonts: {} emoji not drawn, {} without tones, {} symbols in no font, {:.1} ms",
                 hidden.gone.len(),
                 hidden.untoned.len(),
+                hidden.no_font.len(),
                 started.elapsed().as_secs_f64() * 1000.0
             ));
             characters_data::set_untoned(std::mem::take(&mut hidden.untoned));
@@ -104,18 +120,28 @@ pub fn start() {
     }
 }
 
-/// What `COMMAND` does: prints the table entries the font does not draw. False when the font
-/// could not be read.
+/// What `COMMAND` does: prints the table entries no font draws. False when the fonts could not be
+/// read.
 pub fn print_missing() -> bool {
-    let Some(hidden) = font_file().and_then(|path| look(&path)) else {
+    let emoji = font_file().and_then(|path| look(&path));
+    let covered = font_coverage();
+    if emoji.is_none() && covered.is_none() {
         return false;
-    };
+    }
+    let hidden = emoji.unwrap_or_default();
     answer!("{HEADER}");
     for index in hidden.gone {
         answer!("{index}");
     }
     for index in hidden.untoned {
         answer!("{UNTONED}{index}");
+    }
+    if let Some(covered) = covered {
+        for c in characters_data::unicode::iter() {
+            if crate::app::popup_may_list(c) && !covers(&covered, c.ch()) {
+                answer!("{NO_FONT}{}", c.index());
+            }
+        }
     }
     true
 }
@@ -136,6 +162,47 @@ fn output(command: &mut std::process::Command) -> Option<String> {
     std::io::Read::read_to_string(child.stdout.as_mut()?, &mut answer).ok()?;
     let _ = child.wait();
     Some(answer)
+}
+
+/// The code points the installed fonts have, as ranges in order; None when fontconfig says
+/// nothing useful.
+fn font_coverage() -> Option<Vec<(u32, u32)>> {
+    let listed = output(
+        std::process::Command::new("fc-list").args(["--format", "%{family}\t%{charset}\n"]),
+    )?;
+    let ranges = ranges(&listed);
+    covers(&ranges, 'a').then_some(ranges)
+}
+
+/// The ranges of `family TAB charset` lines, merged. Unifont does not count: where it has no
+/// design for a character it draws a box with the code in it.
+fn ranges(listed: &str) -> Vec<(u32, u32)> {
+    let mut all: Vec<(u32, u32)> = listed
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(family, _)| !family.starts_with("Unifont") && !family.starts_with("LastResort"))
+        .flat_map(|(_, charset)| charset.split_whitespace())
+        .filter_map(|range| {
+            let (from, to) = range.split_once('-').unwrap_or((range, range));
+            let hex = |text| u32::from_str_radix(text, 16).ok();
+            Some((hex(from)?, hex(to)?))
+        })
+        .collect();
+    all.sort_unstable();
+    let mut merged: Vec<(u32, u32)> = Vec::new();
+    for (from, to) in all {
+        match merged.last_mut() {
+            Some(last) if from <= last.1.saturating_add(1) => last.1 = last.1.max(to),
+            _ => merged.push((from, to)),
+        }
+    }
+    merged
+}
+
+fn covers(ranges: &[(u32, u32)], c: char) -> bool {
+    let cp = c as u32;
+    let next = ranges.partition_point(|&(_, to)| to < cp);
+    ranges.get(next).is_some_and(|&(from, _)| from <= cp)
 }
 
 /// The file fontconfig gives for the font the grid draws with.
@@ -214,5 +281,21 @@ mod tests {
         let plain_only = Hidden::find(|text| text != wave.toned(3));
         assert_eq!(plain_only.untoned, [wave.index()]);
         assert!(plain_only.is_empty(), "the plain form stays listed");
+    }
+
+    #[test]
+    fn a_character_is_drawn_when_a_font_with_real_shapes_has_it() {
+        let listed = "Noto Sans\t20-7e 2192\nUnifont Upper\t1f8d8\nDejaVu\t7f-80 2193-2195\n";
+        let have = ranges(listed);
+        assert_eq!(have, [(0x20, 0x80), (0x2192, 0x2195)]);
+        for c in ['a', '\u{80}', '\u{2192}', '\u{2195}'] {
+            assert!(covers(&have, c), "{c}");
+        }
+        for c in ['\u{81}', '\u{2196}', '\u{1F8D8}', '\u{1}'] {
+            assert!(!covers(&have, c), "{c}");
+        }
+        let hidden = Hidden::parse("missing\nnofont 9\nnofont 2\n").expect("an answer");
+        assert!(hidden.lacks_font(2) && hidden.lacks_font(9) && !hidden.lacks_font(3));
+        assert!(!hidden.has(2), "that is the other table");
     }
 }

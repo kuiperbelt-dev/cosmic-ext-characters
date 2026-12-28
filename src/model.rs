@@ -35,11 +35,47 @@ impl Items {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// What the query names outright or by an everyday word, emoji and symbols together.
+    Top,
     Recents,
     Group(usize),
     Results,
     /// Characters from the Unicode name tables, listed after the emoji results.
     Symbols,
+}
+
+/// What a cell holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Picked {
+    /// An index into the emoji tables.
+    Emoji(usize),
+    /// An index into the Unicode tables.
+    Symbol(usize),
+}
+
+/// Marks a symbol among the items of a section that lists emoji and symbols together.
+const SYMBOL_BIT: u32 = 1 << 31;
+
+impl Picked {
+    /// The item of a mixed list.
+    pub fn item(self) -> u32 {
+        match self {
+            Picked::Emoji(i) => i as u32,
+            Picked::Symbol(i) => i as u32 | SYMBOL_BIT,
+        }
+    }
+
+    /// What item `item` of a section of kind `kind` is. [`Kind::Symbols`] lists only symbols;
+    /// the other kinds list emoji, and symbols marked as such.
+    pub fn decode(kind: Kind, item: usize) -> Picked {
+        match kind {
+            Kind::Symbols => Picked::Symbol(item),
+            _ if item as u32 & SYMBOL_BIT != 0 => {
+                Picked::Symbol((item as u32 & !SYMBOL_BIT) as usize)
+            }
+            _ => Picked::Emoji(item),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -191,6 +227,11 @@ impl Content {
             } if pos.col < count => section.items.get(first + pos.col),
             _ => None,
         }
+    }
+
+    /// The emoji or symbol under `pos`.
+    pub fn picked_at(&self, pos: Pos) -> Option<Picked> {
+        Some(Picked::decode(self.kind_at(pos)?, self.item_at(pos)?))
     }
 
     /// The cell that holds table entry `item`, if any does.

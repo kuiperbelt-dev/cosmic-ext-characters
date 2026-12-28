@@ -11,8 +11,10 @@ pub struct Hit {
 }
 
 const NAME_EXACT: u32 = 1000;
+/// A whole keyword comes before the beginning of a name's word: "lol" is the laughing face before
+/// it is the lollipop.
+const KEYWORD_EXACT: u32 = 500;
 const NAME_WORD_PREFIX: u32 = 400;
-const KEYWORD_EXACT: u32 = 300;
 const KEYWORD_PREFIX: u32 = 200;
 const NAME_SUBSTRING: u32 = 100;
 /// A name typed in full comes before a shortcode that reads the same, except after a colon.

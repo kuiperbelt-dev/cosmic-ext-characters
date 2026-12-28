@@ -5,7 +5,8 @@
 pub struct FileMapping {
     pub start: usize,
     pub end: usize,
-    /// No page of it is a private copy: every page is the file's own, so unmapping it loses nothing.
+    /// No page of it is a private copy, in memory or in swap: every page is the file's own, so
+    /// unmapping it loses nothing.
     pub clean: bool,
 }
 
@@ -38,10 +39,16 @@ pub fn drop_file_pages() {
 fn file_mappings(smaps: &str) -> Vec<FileMapping> {
     let mut out: Vec<FileMapping> = Vec::new();
     let mut current: Option<FileMapping> = None;
+    let mut zeros = 0; // how many of the two sizes below were given as 0
     for line in smaps.lines() {
-        if let Some(field) = line.strip_prefix("Anonymous:") {
+        // A private copy counts as Anonymous while in memory and as Swap once MADV_PAGEOUT moved it there.
+        if let Some(size) = line
+            .strip_prefix("Anonymous:")
+            .or_else(|| line.strip_prefix("Swap:"))
+        {
             if let Some(m) = current.as_mut() {
-                m.clean = field.trim().starts_with("0 kB");
+                zeros += u8::from(size.trim() == "0 kB");
+                m.clean = zeros == 2;
             }
             continue;
         }
@@ -53,6 +60,7 @@ fn file_mappings(smaps: &str) -> Vec<FileMapping> {
             continue; // a field line such as "Rss:    4 kB"
         }
         out.extend(current.take());
+        zeros = 0;
         let _offset = f.next();
         let _dev = f.next();
         let inode: Option<u64> = f.next().and_then(|i| i.parse().ok());
@@ -86,21 +94,33 @@ mod tests {
 Size:                132 kB
 Rss:                 132 kB
 Anonymous:             0 kB
+Swap:                  0 kB
 55d0c8a21000-55d0c9400000 r-xp 00021000 08:01 1234 /usr/bin/prog
 Rss:                4000 kB
 Anonymous:             0 kB
+Swap:                  0 kB
 55d0c9400000-55d0c9500000 rw-p 00a00000 08:01 1234 /usr/bin/prog
 Anonymous:            64 kB
+Swap:                  0 kB
 55d0c9500000-55d0c9600000 rw-p 00000000 00:00 0 [heap]
 Anonymous:           900 kB
+Swap:                  0 kB
 7f0000000000-7f0000100000 r--s 00000000 08:01 99 /usr/share/fonts/x.ttf
 Anonymous:             0 kB
+Swap:                  0 kB
 7f0000200000-7f0000300000 r--p 00000000 08:01 77 /usr/lib/libz.so
 Anonymous:            12 kB
+Swap:                  0 kB
+7f0000300000-7f0000310000 r--p 00000000 08:01 78 /usr/lib/libxkbcommon.so
+Anonymous:             0 kB
+Swap:                  8 kB
+SwapPss:               8 kB
 7f0000400000-7f0000500000 r--p 00000000 00:00 0
 Anonymous:             0 kB
+Swap:                  0 kB
 7ffd00000000-7ffd00021000 rw-p 00000000 00:00 0 [stack]
 Anonymous:             8 kB
+Swap:                  0 kB
 ";
 
     fn m(start: usize, end: usize, clean: bool) -> FileMapping {
@@ -117,7 +137,18 @@ Anonymous:             8 kB
                 m(0x7f0000000000, 0x7f0000100000, true),
                 // Relocated data: a private copy exists, so it must not be unmapped.
                 m(0x7f0000200000, 0x7f0000300000, false),
+                // Relocated data that an earlier MADV_PAGEOUT moved to swap.
+                m(0x7f0000300000, 0x7f0000310000, false),
             ]
+        );
+    }
+
+    #[test]
+    fn a_mapping_whose_swap_is_not_known_is_kept() {
+        let smaps = "7f0000200000-7f0000300000 r--p 0 08:01 77 /usr/lib/libz.so\nAnonymous: 0 kB\n";
+        assert_eq!(
+            file_mappings(smaps),
+            vec![m(0x7f0000200000, 0x7f0000300000, false)]
         );
     }
 

@@ -1,5 +1,39 @@
 # Characters changelog
 
+## 0.1.3 (2026-12-28)
+
+- The character viewer has a new sidebar, which Tab reaches. Its panels stay beside the grid where
+  there is room, and an empty list says so in the middle.
+- File, Edit and View menus, with each key beside its entry. Ctrl+Q closes the viewer.
+- A button at the top left, and View > Show sidebar, hide the sidebar. In a narrow window it opens
+  over the grid.
+- Built with the December 2026 COSMIC toolkit.
+- About has a link to send feedback.
+- New app ID and a new icon color. Your settings, a dock pin and a turned-off start at login carry over.
+- Fixed a crash of the popup after it had been idle for a while, for example when the keyboard layout changed.
+- The popup offers Super+; until you set it up or say no, and says what happened, with Undo.
+- Symbols you insert show up under Frequently used too.
+- Everyday words find the common character first: usa, half, arrow right, lol, tick.
+- Accented letters are found by name ("e with accent"), by code (U+00E9) and by typing them.
+- Picks copied while the popup stays open add to each other, and the status line shows them.
+- After Shift+Enter the search words are selected, so typing replaces them.
+- Shift+click inserts and keeps the popup open.
+- A right click no longer stops the typing.
+- Ctrl+Page Up and Ctrl+Page Down go to the previous and next emoji category.
+- Ctrl+/ opens the list of keys.
+- The buttons without a label show their names, and search says it covers symbols too.
+- A resting pointer no longer takes the selection when the popup opens under it.
+- Symbols that no installed font can draw are no longer offered as boxes.
+- A shortcut you named is shown by that name.
+- View > Settings… can record another key when Super+; is taken.
+- The viewer lists and finds emoji too, in nine groups above the symbol sets.
+- UTF-8, block and category sit behind Details in the viewer.
+- Enter stays in the status line when there are more symbols; their number is in the heading.
+- The viewer's scroll bar no longer lies over the preview and the font cards.
+- A search without results no longer says "Nothing selected".
+- Typing anywhere in the viewer starts a search, also after a click in the sidebar.
+- Messages in plain words.
+
 ## 0.1.2 (2026-12-26)
 
 - Double-clicking an entry in a menu no longer closes the app.

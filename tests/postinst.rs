@@ -6,7 +6,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
-const AUTOSTART: &str = "io.github.prestonbrown.cosmic-ext-characters.desktop";
+const AUTOSTART: &str = "dev.kuiperbelt.Characters.desktop";
+/// The login item under the ID up to version 0.1.1.
+const BEFORE: &str = "io.github.prestonbrown.cosmic-ext-characters.desktop";
 
 struct Machine {
     users: &'static str,
@@ -14,7 +16,7 @@ struct Machine {
     display: bool,
     chroot: bool,
     container: bool,
-    autostart_off: bool,
+    autostart_off: Option<&'static str>,
 }
 
 const LOGGED_IN: Machine = Machine {
@@ -23,7 +25,7 @@ const LOGGED_IN: Machine = Machine {
     display: true,
     chroot: false,
     container: false,
-    autostart_off: false,
+    autostart_off: None,
 };
 
 fn stub(dir: &Path, name: &str, body: &str) {
@@ -40,12 +42,8 @@ fn run(machine: Machine, args: &[&str], dpkg_root: &str) -> Vec<String> {
     let calls = dir.path().join("calls");
     fs::create_dir_all(&bin).unwrap();
     fs::create_dir_all(home.join(".config/autostart")).unwrap();
-    if machine.autostart_off {
-        fs::write(
-            home.join(".config/autostart").join(AUTOSTART),
-            "Hidden=true\n",
-        )
-        .unwrap();
+    if let Some(item) = machine.autostart_off {
+        fs::write(home.join(".config/autostart").join(item), "Hidden=true\n").unwrap();
     }
     let status = |yes: bool| if yes { "exit 0" } else { "exit 1" };
     let users = match machine.users {
@@ -156,11 +154,13 @@ fn a_chroot_a_container_and_another_root_are_left_alone() {
 
 #[test]
 fn a_user_who_switched_the_autostart_off_is_left_alone() {
-    let machine = Machine {
-        autostart_off: true,
-        ..LOGGED_IN
-    };
-    assert_eq!(run(machine, &["configure"], ""), Vec::<String>::new());
+    for item in [AUTOSTART, BEFORE] {
+        let machine = Machine {
+            autostart_off: Some(item),
+            ..LOGGED_IN
+        };
+        assert_eq!(run(machine, &["configure"], ""), Vec::<String>::new());
+    }
 }
 
 #[test]

@@ -25,19 +25,21 @@ Super+; opens the popup over the window you are in, and closes it again. Super i
 
 Set the key up once, in any of these ways:
 
+- Click **Set up** in the line at the bottom of the popup.
 - Click the notification shown the first time, then **Set up**.
 - In the [character viewer](#the-character-viewer), click **Set up** in the line at the top.
 - In the viewer, choose **View > Settings…** and switch on **Open with Super+;**.
 - In a terminal, run `cosmic-ext-characters keys install`.
 
 If Super+; already does something else, nothing is changed. The viewer names what has it, and
-**Replace** in Settings takes the key; switching off gives it back. From a terminal that is
+**Replace** in Settings takes the key; switching off gives it back.
+**Use another key…** there records a key you press, held with Super, Ctrl or Alt. From a terminal that is
 `keys install --replace`.
 
 ![The line that offers the key](images/key-line.png)
 
-To use another key, open COSMIC Settings, then Input Devices, Keyboard, Keyboard Shortcuts, Custom
-Shortcuts, and add one with the command `cosmic-ext-characters toggle`.
+A key can also be added in COSMIC Settings, under Input Devices, Keyboard, Keyboard Shortcuts, Custom
+Shortcuts, with the command `cosmic-ext-characters toggle`.
 
 A click outside the popup closes it, as does Escape.
 
@@ -78,16 +80,20 @@ The codes GitHub and Slack use work too:
 - `flag us` or `:flag-us:` is the United States flag.
 - A code you have not finished, such as `:satisf`, lists the codes that begin that way.
 
-Without a search, the popup lists your frequently used emoji and then every category. The bar at
-the bottom jumps to a category. Arrows and Page keys move the selection, and the line above the
-bar names the selected emoji.
+Everyday words find the everyday character first: `lol`, `half`, `usa`, `trademark`. An accented
+letter comes from typing it, or `e with accent`, or `u umlaut`.
+
+Without a search, the popup lists your frequently used emoji and symbols and then every category. The bar at
+the bottom jumps to a category. Arrows and Page keys move the selection, Ctrl+Page Up
+and Ctrl+Page Down move between categories, and the line above the bar names the selected emoji.
 
 ## Inserting
 
 Press Enter or click an emoji. The popup closes and the emoji appears where you were typing, in
 the window you were in. The clipboard keeps what it had.
 
-Shift+Enter inserts and brings the popup back for the next one.
+Shift+Enter or Shift+click inserts and brings the popup back for the next one, with the search
+selected so that typing replaces it.
 
 What you insert into a password field is not added to your frequently used emoji, and a skin tone
 you pick for it there is not kept.
@@ -140,9 +146,11 @@ Ctrl+E, the expand button at the end of the category bar, or
 
 ![The viewer](images/viewer.png)
 
-- The sidebar holds your recent characters, your favorites, ten symbol sets and all of Unicode.
-- The right pane shows the selected character: its name, code point, UTF-8 bytes, HTML entity,
-  block, category, and how installed fonts draw it.
+- The sidebar holds your recent characters, your favorites, nine emoji groups, ten symbol sets and all
+  of Unicode.
+- A search finds emoji and every named character.
+- The right pane shows the selected character: its name, code point and HTML entity. For a symbol,
+  **Details** adds the UTF-8 bytes, block and category, and below it is how installed fonts draw it.
 - Enter or a double-click copies the character. Two buttons copy its `U+` code or HTML entity.
 - The star, or Ctrl+D, adds the character to your favorites or takes it out.
 - The search field takes names, `U+` codes, or a pasted character.
@@ -157,11 +165,15 @@ Ctrl+E, the expand button at the end of the category bar, or
 **View > Keyboard shortcuts…** lists the keys in a side panel, and **View > About Characters…** shows
 the version, license and links. Choosing the same entry again closes the panel.
 
-In a narrow window the right pane moves under the grid, and the sidebar becomes a list at the top.
+The button at the top left, or **View > Show sidebar**, hides the sidebar. In a narrower window the
+right pane moves under the grid. In a narrow one the sidebar is hidden, and the button opens it over
+the grid.
+
+**Edit** has Copy, Copy U+ code, Copy HTML, Favorite and Search. **File > Quit** closes the viewer.
 
 ## Keyboard reference
 
-Ctrl+? or F1 shows these lists in the popup and in the viewer.
+Ctrl+/, Ctrl+? or F1 shows these lists in the popup and in the viewer.
 
 ### Popup
 
@@ -169,13 +181,14 @@ Ctrl+? or F1 shows these lists in the popup and in the viewer.
 |---|---|
 | Arrows | Move |
 | Page Up, Page Down | Move a page |
+| Ctrl+Page Up, Ctrl+Page Down | Previous or next category |
 | Enter | Insert or copy, and close |
 | Shift+Enter | Insert or copy, and stay open |
 | Ctrl+C | Copy only |
 | Menu, Shift+F10 | Tones of the selected emoji |
 | Ctrl+T | Default tone and menu |
 | Ctrl+E | Character viewer |
-| Ctrl+?, F1 | Keyboard shortcuts |
+| Ctrl+/, Ctrl+?, F1 | Keyboard shortcuts |
 | Esc | Close |
 
 ### Viewer
@@ -191,8 +204,8 @@ Ctrl+? or F1 shows these lists in the popup and in the viewer.
 | Ctrl+H | Copy the HTML entity |
 | Ctrl+D | Add to or remove from favorites |
 | Ctrl+, | Settings |
-| Ctrl+?, F1 | Keyboard shortcuts |
-| Ctrl+W | Close the window |
+| Ctrl+/, Ctrl+?, F1 | Keyboard shortcuts |
+| Ctrl+Q, Ctrl+W | Close the viewer |
 | Esc | Close the side panel, or clear the search |
 
 ## Command line

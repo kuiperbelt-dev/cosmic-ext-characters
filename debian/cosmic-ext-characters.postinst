@@ -7,7 +7,9 @@
 set -e
 
 name=cosmic-ext-characters
-autostart=io.github.prestonbrown.$name.desktop
+autostart=dev.kuiperbelt.Characters.desktop
+# The login item under the ID up to version 0.1.1.
+before=io.github.prestonbrown.cosmic-ext-characters.desktop
 
 as_user() {
     runuser -u "$user" -- env -i PATH="$PATH" XDG_RUNTIME_DIR="$run" \
@@ -19,7 +21,8 @@ start_services() {
         pgrep -u "$uid" -x cosmic-session >/dev/null 2>&1 || continue
         home=$(getent passwd "$user" | cut -d: -f6)
         # The user switched the service off at login.
-        ! grep -qs '^Hidden=true' "$home/.config/autostart/$autostart" || continue
+        ! grep -qs '^Hidden=true' "$home/.config/autostart/$autostart" \
+            "$home/.config/autostart/$before" || continue
         run="/run/user/$uid"
         # The service needs the session's display, language and folders from the manager.
         as_user systemctl --user show-environment 2>/dev/null </dev/null |

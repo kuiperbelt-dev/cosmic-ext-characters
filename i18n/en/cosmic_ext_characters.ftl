@@ -1,8 +1,11 @@
-search-placeholder = Search emoji
-no-matches = No emoji match that.
-nothing-selected = Nothing selected
+search-placeholder = Search emoji and symbols
+no-matches = No results
 
 section-recents = Frequently used
+section-top = { $count ->
+    [one] Best match
+   *[other] Best matches
+}
 section-results = Emoji · { $count }
 group-0 = Smileys and emotion
 group-1 = People and body
@@ -28,9 +31,12 @@ tone-note = { $tone } skin tone
 tone-note-own = own tone: { $tone } skin tone
 
 key-enter = Enter
+tip-tones = Skin tone and options (Ctrl+T)
+tip-more = More characters (Ctrl+E)
 status-copy = copy
 status-insert = insert
 status-copied = Copied
+status-paste-before = Press
 
 insert-on = Insert into the app
 
@@ -38,20 +44,25 @@ toast-copied-before = Copied. Press
 toast-copied-after = to paste.
 toast-failed-before = Could not insert it. Copied. Press
 section-symbols = Symbols · { $count }
-more-symbols = { $count } more symbols
+section-symbols-cut = Symbols · { $shown } of { $count } (Ctrl+E)
 
 viewer-search = Search names or U+ codes
-viewer-matches = { $count } characters match “{ $query }”
+viewer-search-narrow = Search
+viewer-matches = { $count ->
+    [one] 1 result
+   *[other] { $count } results
+}
+viewer-details = Details
+viewer-emoji = Emoji
 viewer-symbols = Symbols
 viewer-recent = Recent
 viewer-favorites = Favorites
 viewer-favorite = Add to favorites (Ctrl+D)
 viewer-unfavorite = Remove from favorites (Ctrl+D)
-viewer-no-recent = Nothing here yet. Characters you copy or pick are listed here.
-viewer-no-favorites = No favorites yet. Select a character and press the star or Ctrl+D.
+viewer-no-recent = No recent characters
+viewer-no-favorites = No favorites
 viewer-all = All
 viewer-unicode = Unicode
-viewer-none = Select a character
 viewer-code-point = Code point
 viewer-utf8 = UTF-8
 viewer-html = HTML
@@ -63,18 +74,18 @@ viewer-copy = Copy
 viewer-copy-code = Copy U+ code
 viewer-copy-html = Copy HTML
 viewer-copied = Copied
-viewer-hint = Double-click or Enter copies. Ctrl+D marks a favorite.
 set-arrows = Arrows
 set-math = Math
 set-currency = Currency
 set-latin = Latin with accents
 set-punctuation = Punctuation
 set-stars = Bullets and stars
-set-letterlike = Letterlike and units
+set-letterlike = Letter symbols and units
 set-greek = Greek
-set-box = Box drawing
+set-box = Lines and boxes
 set-technical = Technical
-no-matches-viewer = No character matches that.
+no-results = No results
+close = Close
 
 keys-title = Keyboard shortcuts
 keys-move = Move
@@ -88,6 +99,8 @@ key-left = Left
 key-right = Right
 key-page-up = Up a page
 key-page-down = Down a page
+key-category-up = Previous category
+key-category-down = Next category
 key-pick = Insert or copy, and close
 key-pick-stay = Insert or copy, and stay open
 key-copy = Copy only
@@ -104,9 +117,18 @@ key-copy-code = Copy the U+ code
 key-copy-html = Copy the HTML
 key-favorite = Add to or remove from favorites
 key-settings = Settings
-key-close-window = Close the window
+key-close-window = Close or quit
 key-back = Close the panel or clear the search
+menu-file = File
+menu-quit = Quit
+menu-edit = Edit
+menu-copy = Copy
+menu-copy-code = Copy U+ code
+menu-copy-html = Copy HTML
+menu-favorite = Favorite
+menu-search = Search…
 menu-view = View
+menu-sidebar = Show sidebar
 menu-settings = Settings…
 menu-shortcuts = Keyboard shortcuts…
 menu-about = About { $app }…
@@ -116,17 +138,21 @@ settings-tone = Skin tone
 settings-at-cursor = Open at the text cursor
 keys-offer = Open Characters with Super+;?
 keys-offer-super = Super (the Windows key)
-keys-offer-line = Open Characters with Super (the Windows key) + ;?
+keys-offer-line = Open Characters with Super+; (the Windows key and ;)
+keys-offer-popup = Open with Super+;
 keys-set-up = Set up
 keys-not-now = Not now
 keys-ours = Super+; opens Characters
 keys-used-by = Super+; is used by { $what }
 keys-failed = The shortcut could not be changed
 keys-title-settings = Shortcut
-keys-switch = Open with Super+;
+keys-switch = Open with { $key }
+keys-another = Use another key…
+keys-press = Press the new key, or Esc
+keys-taken = { $key } is used by { $what }
 keys-switch-used-by = Super (the Windows key). Used by { $what }
 keys-replace = Replace
 keys-open-settings = Settings…
 about-comments = An emoji and symbols picker for the COSMIC™ desktop
 about-repository = Source code
-about-support = Support
+about-feedback = Send feedback

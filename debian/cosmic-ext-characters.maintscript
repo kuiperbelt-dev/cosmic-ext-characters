@@ -1,0 +1,1 @@
+mv_conffile /etc/xdg/autostart/io.github.prestonbrown.cosmic-ext-characters.desktop /etc/xdg/autostart/dev.kuiperbelt.Characters.desktop 0.1.3~

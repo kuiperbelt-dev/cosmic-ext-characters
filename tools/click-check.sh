@@ -42,8 +42,8 @@ env_run() { vdesk sh env HOME="$work/home" CHARACTERS_SOCKET="$sock" CHARACTERS_
 refuse_live env_run
 ctl() { env_run "$bin" "$@"; }
 # Picking is set to only copy here; how a pick reaches an app is tools/insert-check.sh's.
-mkdir -p "$work/config/cosmic/io.github.prestonbrown.cosmic-ext-characters/v1"
-echo true > "$work/config/cosmic/io.github.prestonbrown.cosmic-ext-characters/v1/copy_only"
+mkdir -p "$work/config/cosmic/dev.kuiperbelt.Characters/v1"
+echo true > "$work/config/cosmic/dev.kuiperbelt.Characters/v1/copy_only"
 env_run bash -c "'$bin' serve > /dev/null 2>&1 & echo \$! > '$work/serve.pid'"
 sleep 0.3
 confirm_runtime "$(cat "$work/serve.pid")" "$work/run"
@@ -55,10 +55,19 @@ click() { pointer "move $1 $2" "wait 0.25" "move $(($1 + 1)) $2" "wait 0.1" "dow
 rclick() { pointer "move $1 $2" "wait 0.25" "move $(($1 + 1)) $2" "wait 0.1" "rightclick" "wait 0.35"; }
 count() { grep -c -- "$1" "$log" || true; }
 picks=$work/state/cosmic-ext-characters/picks.tsv
-cfg=$work/config/cosmic/io.github.prestonbrown.cosmic-ext-characters/v1
+cfg=$work/config/cosmic/dev.kuiperbelt.Characters/v1
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; fail=1; fi; }
-open() { ctl show; sleep 0.8; }
+# Waits until the popup's surface is up: the first showing can take seconds on a busy machine, and
+# a click before it lands on nothing.
+open() {
+  local before
+  before=$(count ' surface ')
+  ctl show
+  for _ in $(seq 200); do [ "$(count ' surface ')" -gt "$before" ] && break; sleep 0.05; done
+  [ "$(count ' surface ')" -gt "$before" ] || { echo "click-check: the popup did not appear" >&2; exit 2; }
+  sleep 0.6
+}
 
 # A cell: the first one in "Frequently used" is the thumbs up.
 open

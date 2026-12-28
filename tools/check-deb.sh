@@ -27,11 +27,12 @@ dpkg -L cosmic-ext-characters | sort > /tmp/files
 dpkg-query -W -f="\${Conffiles}" cosmic-ext-characters | awk "NF {print \$1}" > /tmp/conffiles
 echo "conffiles: $(tr "\n" " " < /tmp/conffiles)"
 for f in /usr/bin/cosmic-ext-characters \
-    /etc/xdg/autostart/io.github.prestonbrown.cosmic-ext-characters.desktop \
+    /etc/xdg/autostart/dev.kuiperbelt.Characters.desktop \
+    /usr/share/applications/dev.kuiperbelt.Characters.desktop \
     /usr/share/applications/io.github.prestonbrown.cosmic-ext-characters.desktop \
-    /usr/share/icons/hicolor/scalable/apps/io.github.prestonbrown.cosmic-ext-characters.svg \
-    /usr/share/icons/hicolor/symbolic/apps/io.github.prestonbrown.cosmic-ext-characters-symbolic.svg \
-    /usr/share/metainfo/io.github.prestonbrown.cosmic-ext-characters.metainfo.xml \
+    /usr/share/icons/hicolor/scalable/apps/dev.kuiperbelt.Characters.svg \
+    /usr/share/icons/hicolor/symbolic/apps/dev.kuiperbelt.Characters-symbolic.svg \
+    /usr/share/metainfo/dev.kuiperbelt.Characters.metainfo.xml \
     /usr/share/doc/cosmic-ext-characters/copyright; do
     test -e "$f" || { echo "missing $f"; exit 1; }
 done

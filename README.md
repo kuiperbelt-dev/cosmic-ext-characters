@@ -33,9 +33,9 @@ It's for Pop!_OS, Ubuntu 24.04 or newer, and Debian 13, on 64-bit Intel and AMD 
 
 ## First steps
 
-The first time Characters starts, a notification asks about Super+;. Click it, then click **Set up** at the top of the character viewer. From then on Super+; opens Characters over the window you're in. No notification? Open Characters from the app library and press Ctrl+E to get to the character viewer.
+Open Characters from the app library and click **Set up** in the line at the bottom. From then on Super+; opens it over the window you're in.
 
-Type a few letters, like `heart`, and press Enter. The emoji lands where you were typing. The codes from GitHub and Slack work too, like `:tada:`, and so does `euro`.
+Type a few letters, like `heart`, and press Enter. The emoji lands where you were typing. The codes from GitHub and Slack work too, like `:tada:`, and so do `euro`, `half` and `e with accent`.
 
 | Key | Does |
 |---|---|
@@ -62,7 +62,7 @@ Characters doesn't collect anything and makes no network connections. What you i
 
 | Where | What |
 |---|---|
-| `~/.config/cosmic/io.github.prestonbrown.cosmic-ext-characters/` | Settings and skin tones |
+| `~/.config/cosmic/dev.kuiperbelt.Characters/` | Settings and skin tones |
 | `~/.local/state/cosmic-ext-characters/` | The emoji you use most, and your favorites |
 
 To remove Characters, run `cosmic-ext-characters keys remove` first, so Super+; does again what it did before. Then `sudo apt remove cosmic-ext-characters`.

@@ -127,6 +127,20 @@ impl Binding {
         })
     }
 
+    /// The name written beside a key in a shortcuts file, if it has one.
+    pub(crate) fn description_in(raw: &str) -> Option<String> {
+        let at = raw.find("description:")? + "description:".len();
+        let value = raw[at..]
+            .trim()
+            .strip_suffix(')')?
+            .trim_end_matches(',')
+            .trim();
+        let inner = value.strip_prefix("Some(")?.strip_suffix(')')?;
+        ron::from_str::<String>(inner)
+            .ok()
+            .filter(|d| !d.trim().is_empty())
+    }
+
     /// The text of a file key for this binding, with an optional description.
     pub(crate) fn to_ron(&self, description: Option<&str>) -> String {
         let mods: Vec<String> = self.modifiers.iter().map(|m| format!("{m:?}")).collect();

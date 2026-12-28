@@ -5,8 +5,9 @@ use cosmic::iced::futures::StreamExt;
 use cosmic::iced::window;
 use text_insert::Outcome;
 
-use super::content::recent_indices;
+use super::content::recent_picks;
 use super::deliver::{Pick, remember};
+use super::offer::offer_now;
 use super::route;
 use super::surfaces::window_again;
 use super::{Characters, Message, PendingCopy, Popup, ToastKind, now_secs};
@@ -75,7 +76,7 @@ impl Characters {
                 let mut popup = Popup::new(
                     window::Id::unique(),
                     sent_us,
-                    recent_indices(now_secs()),
+                    recent_picks(now_secs()),
                     Config::load(),
                     focus::lookup(),
                 );
@@ -83,6 +84,7 @@ impl Characters {
                 // The centered popup's surface reports its first frame; this one has its own.
                 popup.sent_us = None;
                 popup.shape = Shape::within(place.room);
+                popup.set_offer(self.keys.as_ref().and_then(offer_now));
                 self.popup = Some(popup);
                 self.caret.panel = Some(panel);
                 self.caret.changes += 1;
@@ -145,7 +147,7 @@ impl Characters {
         log("copied");
         match &mut self.popup {
             Some(p) if stay => {
-                p.flash = true;
+                p.flash = Some(self.collected.clone());
                 Task::none()
             }
             _ => self.show_toast(text, ToastKind::Copied),
@@ -174,6 +176,7 @@ impl Characters {
                 remember(&pick);
             }
             let hide = if keep_open { Task::none() } else { self.hide() };
+            let text = self.collect(text);
             let held = text.clone();
             let copy = cosmic::task::future(async move {
                 let ok = tokio::task::spawn_blocking(move || crate::hold::spawn(&held))

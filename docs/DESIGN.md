@@ -90,7 +90,9 @@ arrays (code point, name offset, category) and one lower-case string blob, gener
 pages; the popup touches them only while a query is typed, and the idle page-out gives them back.
 
 The popup lists symbols after the emoji: the first 200 matches with a general category of symbol,
-punctuation or number, from outside the CJK blocks. Searching keeps one eight-byte key per match
+punctuation or number, from outside the CJK blocks, and drawn by an installed font other than
+Unifont (the missing-emoji child asks `fc-list`). Under five letters a query matches only the start
+of words. Searching keeps one eight-byte key per match
 (a query such as "a" matches most of the table).
 
 `cosmic-ext-characters viewer` is its own process and window, started by Ctrl+E or the expand button
@@ -98,9 +100,11 @@ punctuation or number, from outside the CJK blocks. Searching keeps one eight-by
 or one for search results) and the tables with the popup. Fonts that have a character come from
 `fc-list`, ordered by `fc-match -s`.
 
-The header has a View menu (keyboard shortcuts, About), each opening in the side panel. Below 880 px the detail pane becomes a
-strip under the grid and below 560 px the sidebar becomes a dropdown (`viewer/shape.rs`); the
-grid has as many columns as fit, 10 at most.
+The header has a sidebar button and File, Edit and View menus; settings, keyboard shortcuts and About open in a
+drawer, beside the panes while they keep 648 px and over them otherwise. The menus, drawer, sidebar and empty
+page come from `vendor/cosmic-ext-parts`. Below 880 px the detail pane becomes a strip under the grid, below
+648 px the sidebar opens over the grid from its button, and below 460 px the search box leaves the header for a
+line over the panes (`viewer/shape.rs`, `viewer/app.rs`); the grid has as many columns as fit, 10 at most.
 
 The sidebar starts with Recent (the 100 characters copied or picked last, from the picks file both
 processes write) and Favorites (the star button or Ctrl+D; `favorites.txt` beside the picks). The
@@ -109,21 +113,25 @@ viewer copies; it does not insert into another window.
 ## Search
 
 Every word of the query must match: a name word (exact or prefix), a keyword (exact or prefix),
-or, from three letters, a substring of the name. Better matches score higher; equal scores put the
+or, from five letters, a substring of the name. Better matches score higher; equal scores put the
 shorter name first ("red heart" before "heart with arrow"). `:red_heart:` is searched as the words.
 
 The shortcodes of GitHub (github/gemoji) and Slack (iamcal/emoji-data), both MIT, are compiled in
 by `tools/gen-aliases.py` as a sorted name blob with 6-byte records: 2,518 names, read-only pages.
+Above the results the popup puts the character a code or a single non-ASCII letter names, then
+those the query is an everyday word for (`crates/characters-data/src/everyday.rs`, a hand-made
+list).
+
 A code typed as one (`:+1:`, `+1`, `flag us`) comes first; a plain word that is also a code ranks
 with the exact names, so `cat` still lists the cat before the cat face. An unfinished colon code
 lists the codes it begins, and a colon query lists no Unicode symbols.
 
 ## Skin tone and recents
 
-- Default tone and per-emoji tones: cosmic-config entry `io.github.prestonbrown.cosmic-ext-characters`,
+- Default tone and per-emoji tones: cosmic-config entry `dev.kuiperbelt.Characters`,
   read at each show.
 - Picks: `$XDG_STATE_HOME/cosmic-ext-characters/picks.tsv`, ranked like Sextant's frecency
-  (weight halves every two weeks). Keyed by the plain emoji.
+  (weight halves every two weeks). Keyed by the plain emoji or the symbol.
 
 ## Shortcut
 
@@ -208,5 +216,5 @@ copied too.
 A copy that follows a failed insert needs a surface with the keyboard, or the compositor drops
 the write: the popup comes back without drawing anything, copies when it is focused and closes.
 
-With Shift+Enter the popup comes back afterwards with the same query, scroll and selection
-(`app::Resume`).
+With Shift+Enter or Shift+click the popup comes back afterwards with the same query, scroll and
+selection (`app::Resume`), and the query selected.
