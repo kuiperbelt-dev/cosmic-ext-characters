@@ -16,6 +16,8 @@ socket. Memory while hidden is a requirement, not a nicety: see `docs/DESIGN.md`
 - `crates/emoji-coverage`: shapes a sequence with the emoji font; the generator uses it to leave
   out what the font cannot draw, the service (`src/drawable.rs`) does the same for the installed
   font, and its test checks the tables against the font.
+  `src/drawable.rs` also picks the face the grid draws with: where the installed emoji font draws
+  blank, the copy a package puts in `share/cosmic-ext-characters/` under the program's prefix.
 - `crates/text-insert`: inserts a string into the focused text field as a momentary input method;
   its tests use a fake compositor. Its `layer-field` example stands in for a launcher in the insert
   check.

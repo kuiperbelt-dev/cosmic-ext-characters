@@ -796,6 +796,7 @@ impl Application for Viewer {
         core.nav_bar_set_toggled(false);
         let (menus, menu_actions) = Menus::new("viewer-menu");
         // Tones show as chosen, and what the emoji font cannot draw is left out.
+        crate::drawable::prepare_fonts();
         crate::drawable::start();
         let mut viewer = Viewer::new(core, start.query, menus);
         viewer.config = Config::load();
@@ -933,8 +934,9 @@ fn typed_message(
     free: bool,
 ) -> Option<Message> {
     let text = text?;
+    let shortcut = modifiers.control() || modifiers.alt() || modifiers.logo();
     let typing = free
-        && !(modifiers.control() || modifiers.alt() || modifiers.logo())
+        && !shortcut
         && !text.trim().is_empty()
         && !text.chars().any(char::is_control);
     typing.then(|| Message::Typed(text.to_owned()))

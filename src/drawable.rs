@@ -3,11 +3,76 @@
 //! the same program shapes every emoji with the font and prints what fails, so neither the font nor
 //! the shaper stays in the service's memory. Until it has answered, and in any process that does
 //! not ask, every emoji is listed.
+//!
+//! Some systems have the emoji font only in a form the text renderer draws blank. A package for
+//! such a system puts a bitmap copy of the font in the app's own folder, which this process then
+//! uses in place of the installed one. Where neither can be drawn, no emoji are listed.
 
 use std::os::fd::AsRawFd;
+use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use cosmic::iced::advanced::graphics::text::{cosmic_text::fontdb, font_system};
 
 static HIDDEN: OnceLock<Hidden> = OnceLock::new();
+
+/// The family the emoji cells name.
+pub const FAMILY: &str = "Noto Color Emoji";
+
+/// Set when the installed emoji font draws blank and there is no other.
+static NO_EMOJI: AtomicBool = AtomicBool::new(false);
+
+pub fn no_emoji() -> bool {
+    NO_EMOJI.load(Ordering::Relaxed)
+}
+
+/// The bitmap font a package may put beside the app, under the same prefix as the program.
+fn own_font() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let path = exe
+        .parent()?
+        .parent()?
+        .join("share/cosmic-ext-characters/NotoColorEmoji.ttf");
+    path.is_file().then_some(path)
+}
+
+/// Chooses the face the emoji cells draw with, in this process only. Call before the first emoji
+/// is shaped.
+pub fn prepare_fonts() {
+    static DONE: OnceLock<()> = OnceLock::new();
+    DONE.get_or_init(|| {
+        let Ok(mut fonts) = font_system().write() else {
+            return;
+        };
+        let db = fonts.raw().db();
+        // Both fonts have the family's name, and the renderer takes the installed one first: what
+        // it must not use has to leave the database.
+        let (drawn, blank): (Vec<fontdb::ID>, Vec<fontdb::ID>) = db
+            .faces()
+            .filter(|face| face.families.iter().any(|(name, _)| name == FAMILY))
+            .map(|face| face.id)
+            .partition(|&id| db.with_face_data(id, emoji_coverage::draws_pictures) == Some(true));
+        let Some(own) = own_font() else {
+            NO_EMOJI.store(drawn.is_empty() && !blank.is_empty(), Ordering::Relaxed);
+            return;
+        };
+        if blank.is_empty() && !drawn.is_empty() {
+            return;
+        }
+        let db = fonts.raw().db_mut();
+        for id in blank {
+            db.remove_face(id);
+        }
+        // From the file, so its pages are mapped as they are drawn and not held on the heap.
+        if drawn.is_empty()
+            && let Err(e) = db.load_font_file(&own)
+        {
+            crate::log(&format!("emoji font not loaded: {e}"));
+            NO_EMOJI.store(true, Ordering::Relaxed);
+        }
+    });
+}
 
 /// What the font lacks, as indices into the emoji tables, ascending.
 #[derive(Default)]
@@ -62,11 +127,11 @@ impl Hidden {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.gone.is_empty()
+        self.gone.is_empty() && !no_emoji()
     }
 
     pub fn has(&self, index: usize) -> bool {
-        self.gone.binary_search(&index).is_ok()
+        (no_emoji() && index < characters_data::len()) || self.gone.binary_search(&index).is_ok()
     }
 
     /// Whether the character at `index` of the Unicode tables would show as a box.
@@ -205,18 +270,27 @@ fn covers(ranges: &[(u32, u32)], c: char) -> bool {
     ranges.get(next).is_some_and(|&(from, _)| from <= cp)
 }
 
-/// The file fontconfig gives for the font the grid draws with.
+/// The file of the font the grid draws with: the app's own where the installed one draws blank.
 fn font_file() -> Option<String> {
-    let answer = output(std::process::Command::new("fc-match").args([
-        "-f",
-        "%{family}\n%{file}",
-        "Noto Color Emoji",
-    ]))?;
+    let installed = installed_font();
+    let Some(own) = own_font() else {
+        return installed;
+    };
+    let drawn = |path: &String| {
+        std::fs::read(path).is_ok_and(|bytes| emoji_coverage::draws_pictures(&bytes, 0))
+    };
+    installed
+        .filter(drawn)
+        .or_else(|| own.into_os_string().into_string().ok())
+}
+
+/// The file fontconfig gives for the emoji family.
+fn installed_font() -> Option<String> {
+    let answer =
+        output(std::process::Command::new("fc-match").args(["-f", "%{family}\n%{file}", FAMILY]))?;
     let (family, file) = answer.split_once('\n')?;
     // Another family stands in when the font is not installed; it says nothing about the grid.
-    family
-        .contains("Noto Color Emoji")
-        .then(|| file.to_string())
+    family.contains(FAMILY).then(|| file.to_string())
 }
 
 /// Shapes every emoji with the font, mapped so that only the pages read are loaded, and none stay.

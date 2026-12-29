@@ -4,7 +4,21 @@
 
 #![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
 
+use rustybuzz::ttf_parser::{RawFace, Tag};
 use rustybuzz::{Face, UnicodeBuffer};
+
+/// Whether the face at `index` holds color glyphs the popup can draw: bitmaps (`CBDT`, `sbix`) or
+/// flat color layers (`COLR` version 0). A font with only the gradient glyphs of `COLR` version 1
+/// draws blank.
+pub fn draws_pictures(font: &[u8], index: u32) -> bool {
+    let Ok(face) = RawFace::parse(font, index) else {
+        return false;
+    };
+    let table = |tag| face.table(Tag::from_bytes(tag));
+    // Bytes 2 and 3 of `COLR` count its version 0 glyphs.
+    let layers = table(b"COLR").and_then(|colr| colr.get(2..4));
+    table(b"CBDT").is_some() || table(b"sbix").is_some() || layers.is_some_and(|n| n != [0, 0])
+}
 
 pub struct Coverage<'a> {
     face: Face<'a>,

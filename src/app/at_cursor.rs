@@ -73,6 +73,7 @@ impl Characters {
                     log("no panel at the cursor: no software renderer");
                     return self.place(sent_us);
                 };
+                crate::drawable::prepare_fonts();
                 let mut popup = Popup::new(
                     window::Id::unique(),
                     sent_us,

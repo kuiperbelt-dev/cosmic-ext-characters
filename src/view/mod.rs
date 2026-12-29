@@ -18,7 +18,7 @@ use shadow::shadowed;
 
 /// Emoji cells name the color font: with the default fallback many emoji come out as monochrome
 /// glyphs of other fonts.
-const EMOJI_FONT: Font = Font::with_name("Noto Color Emoji");
+const EMOJI_FONT: Font = Font::with_name(crate::drawable::FAMILY);
 
 /// Symbols are drawn smaller than emoji: they are line art, not pictures.
 pub const SYMBOL_SIZE: f32 = 22.0;
@@ -320,8 +320,13 @@ fn grid<'a>(pal: Palette, p: &Popup) -> Element<'a, Message> {
         r += 1;
     }
     if p.content.rows() == 0 {
+        let says = if p.query.trim().is_empty() && crate::drawable::no_emoji() {
+            fl!("no-emoji-font")
+        } else {
+            fl!("no-matches")
+        };
         column = column.push(
-            container(widget::text::body(fl!("no-matches")))
+            container(widget::text::body(says))
                 .center(Length::Fill)
                 .height(p.grid_h())
                 .width(Length::Fill)

@@ -432,6 +432,9 @@ fn nothing<'a>(app: &Viewer) -> Element<'a, Message> {
         _ if !app.query.trim().is_empty() => ("system-search-symbolic", fl!("no-results")),
         Listing::Favorites => ("insert-star-symbolic", fl!("viewer-no-favorites")),
         Listing::Recent => ("document-open-recent-symbolic", fl!("viewer-no-recent")),
+        Listing::Emoji(_) if crate::drawable::no_emoji() => {
+            ("system-search-symbolic", fl!("no-emoji-font"))
+        }
         _ => ("system-search-symbolic", fl!("no-results")),
     };
     empty::page(icon, title).view()

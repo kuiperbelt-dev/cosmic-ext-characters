@@ -85,6 +85,7 @@ impl Characters {
         }
         let toast_gone = self.drop_toast();
         let id = window::Id::unique();
+        crate::drawable::prepare_fonts();
         let mut popup = Popup::new(
             id,
             sent_us,

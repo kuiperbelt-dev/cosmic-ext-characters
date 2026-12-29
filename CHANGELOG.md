@@ -1,5 +1,11 @@
 # Characters changelog
 
+## 0.1.4 (2026-12-29)
+
+- Fedora: emoji show. The package brings its own emoji font for the app, and other programs keep
+  the system's.
+- Where no installed font can draw emoji, the app says so instead of showing an empty grid.
+
 ## 0.1.3 (2026-12-28)
 
 - The character viewer has a new sidebar, which Tab reaches. Its panels stay beside the grid where

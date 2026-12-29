@@ -1,5 +1,6 @@
 search-placeholder = Search emoji and symbols
 no-matches = No results
+no-emoji-font = No installed font can draw emoji
 
 section-recents = Frequently used
 section-top = { $count ->
