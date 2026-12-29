@@ -935,10 +935,8 @@ fn typed_message(
 ) -> Option<Message> {
     let text = text?;
     let shortcut = modifiers.control() || modifiers.alt() || modifiers.logo();
-    let typing = free
-        && !shortcut
-        && !text.trim().is_empty()
-        && !text.chars().any(char::is_control);
+    let typing =
+        free && !shortcut && !text.trim().is_empty() && !text.chars().any(char::is_control);
     typing.then(|| Message::Typed(text.to_owned()))
 }
 
