@@ -5,7 +5,7 @@ cosmic-ext-characters (0.1.5) unstable; urgency=medium
   * A picked emoji goes into the text while Shorthand 0.2.1 or later is
     running. Before, it was only copied.
 
- -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Tue, 29 Dec 2026 14:00:00 -0500
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Tue, 29 Dec 2026 14:48:00 -0500
 
 cosmic-ext-characters (0.1.4) unstable; urgency=medium
 
