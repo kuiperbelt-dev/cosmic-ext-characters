@@ -61,7 +61,8 @@ The popup still opens over the middle of the window when:
 
 - no text field is in use,
 - the app does not say where its text cursor is (X11 apps never do),
-- fcitx5 or ibus is running.
+- fcitx5 or ibus is running,
+- Shorthand or Prattle is running and still of a version that cannot make way for Characters.
 
 In Chromium browsers and terminals, a click in the window does not always close it. Press Escape or
 Super+;.

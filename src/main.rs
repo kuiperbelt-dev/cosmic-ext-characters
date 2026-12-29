@@ -25,6 +25,7 @@ mod keys;
 mod keys_offer;
 mod layout;
 mod leave;
+mod lend;
 mod memory;
 mod model;
 mod recents;

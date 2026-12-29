@@ -62,7 +62,7 @@ use super::keys::Keyboard;
 use super::moves::Moves;
 use super::shm::Buffer;
 use crate::focus::{self, Lookup};
-use crate::{layout, log};
+use crate::{layout, lend, log};
 
 /// How long the focused app gets to say it has a text field, for the first input method object
 /// and for a second one. Qt 6 ignores the first when it met no input method before: it notes its
@@ -344,6 +344,8 @@ impl Objects {
 }
 
 fn run(inbox: &Receiver<Request>, wake: &OwnedFd, out: &mut Outbox) -> io::Result<End> {
+    // Given back on every way out, after the connections have closed.
+    let _loan = lend::ask();
     let mut end = End::NoField;
     for limit in FIELD_LIMITS {
         end = connect(inbox, wake, out, limit)?;

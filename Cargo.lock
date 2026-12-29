@@ -954,7 +954,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-characters"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "characters-data",
  "cosmic-blur-shape",

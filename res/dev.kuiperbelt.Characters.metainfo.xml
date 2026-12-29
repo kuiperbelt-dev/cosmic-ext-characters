@@ -6,7 +6,7 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>Characters</name>
-  <summary>An emoji and symbols picker for the COSMIC™ desktop</summary>
+  <summary>Easily insert emoji, symbols and accented letters in any app</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>
@@ -74,6 +74,14 @@
   </provides>
 
   <releases>
+    <release version="0.1.5" date="2026-12-29">
+      <description>
+        <ul>
+          <li>The popup opens at the text cursor also while Shorthand or Prattle is running, once they are updated too</li>
+          <li>A picked emoji goes into the text while Shorthand 0.2.1 or later is running. Before, it was only copied</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.4" date="2026-12-29">
       <description>
         <ul>

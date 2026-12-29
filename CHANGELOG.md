@@ -1,5 +1,10 @@
 # Characters changelog
 
+## 0.1.5 (2026-12-29)
+
+- The popup opens at the text cursor also while Shorthand or Prattle is running, once they are updated too.
+- A picked emoji goes into the text while Shorthand 0.2.1 or later is running. Before, it was only copied.
+
 ## 0.1.4 (2026-12-29)
 
 - Fedora: emoji show. The package brings its own emoji font for the app, and other programs keep

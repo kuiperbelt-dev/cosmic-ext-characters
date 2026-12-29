@@ -9,7 +9,7 @@ use text_insert::{Outcome, Report};
 
 use super::through_dictation;
 use crate::focus::{self, Lookup};
-use crate::log;
+use crate::{lend, log};
 
 /// How one delivery ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,7 +51,8 @@ async fn by_input_method(text: String, may_send: impl Fn() -> bool + Send + 'sta
     let started = Instant::now();
     let report = tokio::task::spawn_blocking(move || {
         let report = text_insert::insert(&text, &may_send);
-        through_dictation::retry(report, &text, &may_send)
+        let report = through_dictation::retry(report, &text, &may_send);
+        lend::retry(report, &text, &may_send)
     })
     .await
     .unwrap_or_else(|e| Outcome::Unknown(e.to_string()).into());
