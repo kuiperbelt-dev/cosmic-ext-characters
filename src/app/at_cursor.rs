@@ -15,7 +15,6 @@ use crate::caret::{self, Event, Panel};
 use crate::focus::{self, Lookup};
 use crate::ipc::now_us;
 use crate::layout::Shape;
-use crate::log;
 use crate::settings::Config;
 
 /// The panel at the text cursor, from the first try to the hide.
@@ -36,8 +35,8 @@ impl Characters {
     pub(super) fn try_caret(&mut self, sent_us: u128) -> Option<Task<Message>> {
         let (opening, events) = match caret::open(sent_us) {
             Ok(opened) => opened,
-            Err(e) => {
-                log(&format!("no panel at the cursor: {e}"));
+            Err(_) => {
+                cosmic_ext_log::warning!("caret-unavailable", "No panel at the cursor");
                 return None;
             }
         };
@@ -70,7 +69,10 @@ impl Characters {
                 let gone = self.drop_toast();
                 let sent_us = opening.sent_us;
                 let Some(panel) = Panel::new(opening, place.scale, sensitive) else {
-                    log("no panel at the cursor: no software renderer");
+                    cosmic_ext_log::warning!(
+                        "caret-unavailable",
+                        "No panel at the cursor: no software renderer"
+                    );
                     return self.place(sent_us);
                 };
                 crate::drawable::prepare_fonts();
@@ -92,14 +94,14 @@ impl Characters {
                 Task::batch([gone, late])
             }
             Event::NoCursor(why) => {
-                log(&format!("no panel at the cursor: {why}"));
+                cosmic_ext_log::debug!("no-caret", "no panel at the cursor: {why}");
                 match self.caret.opening.take() {
                     Some(opening) => self.place(opening.sent_us),
                     None => Task::none(),
                 }
             }
             Event::Closed(why) => {
-                log(&format!("caret panel closed: {why}"));
+                cosmic_ext_log::debug!("caret-closed", "caret panel closed: {why}");
                 if let Some(opening) = self.caret.opening.take() {
                     // The connection failed before there was a panel.
                     return self.place(opening.sent_us);
@@ -114,9 +116,10 @@ impl Characters {
             Event::Shown => {
                 if let Some(sent) = self.caret.panel.as_mut().and_then(|c| c.sent_us.take()) {
                     let ms = now_us().saturating_sub(sent) as f64 / 1000.0;
-                    log(&format!(
+                    cosmic_ext_log::debug!(
+                        "first-frame",
                         "first frame {ms:.2} ms after the client sent show"
-                    ));
+                    );
                 }
                 Task::none()
             }
@@ -145,7 +148,7 @@ impl Characters {
         if !ok {
             return self.copy_from_popup(PendingCopy { text, stay });
         }
-        log("copied");
+        cosmic_ext_log::debug!("copied", "copied");
         match &mut self.popup {
             Some(p) if stay => {
                 p.flash = Some(self.collected.clone());
@@ -191,7 +194,7 @@ impl Characters {
         let Some(panel) = &self.caret.panel else {
             return Task::none();
         };
-        log("inserting at the cursor");
+        cosmic_ext_log::debug!("inserting", "inserting at the cursor");
         let answer = panel.insert(text.clone(), target.clone());
         // Only used when the character does not arrive: the centered popup then takes over.
         self.resume = keep_open
@@ -205,7 +208,11 @@ impl Characters {
                 .unwrap_or_else(|_| Outcome::Unknown("the connection ended".into()).into());
             // Otherwise the panel has stayed open by itself, or the user has closed it since.
             let reopen = keep_open && report.outcome != Outcome::Inserted;
-            log(&format!("input method at the cursor: {report:?}"));
+            cosmic_ext_log::debug!(
+                "insert",
+                "input method at the cursor: {}",
+                route::word(&report)
+            );
             let delivery = route::after_insert(report);
             Message::Delivered {
                 text,

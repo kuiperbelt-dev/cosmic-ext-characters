@@ -44,7 +44,7 @@ ctl() { env_run "$bin" "$@"; }
 # Picking is set to only copy here; how a pick reaches an app is tools/insert-check.sh's.
 mkdir -p "$work/config/cosmic/dev.kuiperbelt.Characters/v1"
 echo true > "$work/config/cosmic/dev.kuiperbelt.Characters/v1/copy_only"
-env_run bash -c "'$bin' serve > /dev/null 2>&1 & echo \$! > '$work/serve.pid'"
+env_run bash -c "'$bin' serve > '$log' 2>&1 & echo \$! > '$work/serve.pid'"
 sleep 0.3
 confirm_runtime "$(cat "$work/serve.pid")" "$work/run"
 for _ in $(seq 100); do [ -S "$sock" ] && break; sleep 0.05; done

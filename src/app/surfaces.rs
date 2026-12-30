@@ -21,7 +21,7 @@ use super::{Characters, Message, Popup, ToastKind, now_secs, search_id};
 use crate::caret;
 use crate::focus::{self, Lookup};
 use crate::settings::Config;
-use crate::{APP_ID, fl, layout, log};
+use crate::{APP_ID, fl, layout};
 
 static FL_INIT: std::sync::Once = std::sync::Once::new();
 
@@ -49,10 +49,13 @@ impl Characters {
             return Task::none();
         }
         if self.inserting {
-            log("show ignored: a character is being inserted");
+            cosmic_ext_log::debug!(
+                "show-ignored",
+                "show ignored: a character is being inserted"
+            );
             return Task::none();
         }
-        log(&format!("show, sent at {sent_us}"));
+        cosmic_ext_log::debug!("show", "show, sent at {sent_us}");
         // The strings load now, on the first show, and not while the service has only waited.
         std::sync::Once::call_once(&FL_INIT, fl::init);
         self.opening = Some(sent_us);
@@ -127,7 +130,7 @@ impl Characters {
 
     /// A click outside the panel closes the popup, open tone chooser or strip and all.
     pub(super) fn hide_by_click(&mut self) -> Task<Message> {
-        log("click outside");
+        cosmic_ext_log::debug!("click-outside", "click outside");
         self.hide()
     }
 
@@ -137,7 +140,7 @@ impl Characters {
         let at_cursor = self.caret.panel.take().is_some();
         match self.popup.take() {
             Some(p) => {
-                log("hide");
+                cosmic_ext_log::debug!("hide", "hide");
                 self.hides += 1;
                 Task::batch([
                     if at_cursor {

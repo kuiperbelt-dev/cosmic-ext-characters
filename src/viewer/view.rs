@@ -9,7 +9,7 @@ use cosmic_ext_parts::drawer::{self, Drawer as Panel};
 use cosmic_ext_parts::{empty, sidebar as side};
 
 use super::app::{
-    CopyAs, Drawer, MenuAction, Message, SEARCH_H, STRIP_H, Viewer, drawer_page_id, search_id,
+    CopyAs, Drawer, MenuAction, Message, STRIP_H, Viewer, drawer_page_id, search_h, search_id,
 };
 use super::entry::Entry;
 use super::key::{KeyMessage, ONE_ROW_W};
@@ -129,7 +129,9 @@ pub fn settings(app: &Viewer) -> Element<'_, Message> {
             widget::settings::item::builder(fl!("settings-at-cursor"))
                 .toggler(config.at_cursor, Message::SetAtCursor),
         );
-    let mut page = widget::Column::new().spacing(16).push(section);
+    let mut page = widget::Column::new()
+        .spacing(theme::spacing().space_s)
+        .push(section);
     if let Some(key) = key_section(app) {
         page = page.push(key);
     }
@@ -202,6 +204,7 @@ fn key_section(app: &Viewer) -> Option<Element<'_, Message>> {
 
 /// The line above the panes while Super+; is not set.
 fn key_offer<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
+    let sp = theme::spacing();
     let key = app.key.as_ref();
     let done = key.is_some_and(|k| k.just_set && k.state == Some(State::Ours));
     let (mut says, action) = match key.and_then(|k| k.state.as_ref()) {
@@ -222,7 +225,7 @@ fn key_offer<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
     if key.is_some_and(|k| k.failed) {
         says = fl!("keys-failed");
     }
-    let mut buttons = widget::Row::new().spacing(8).push(action);
+    let mut buttons = widget::Row::new().spacing(sp.space_xxs).push(action);
     if !done {
         buttons = buttons.push(
             widget::button::standard(fl!("keys-not-now"))
@@ -231,13 +234,13 @@ fn key_offer<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
     }
     let body: Element<'a, Message> = if app.room < ONE_ROW_W {
         widget::Column::new()
-            .spacing(8)
+            .spacing(sp.space_xxs)
             .push(widget::text::body(says))
             .push(buttons)
             .into()
     } else {
         widget::Row::new()
-            .spacing(12)
+            .spacing(sp.space_xs)
             .align_y(Alignment::Center)
             .push(widget::text::body(says).width(Length::Fill))
             .push(buttons)
@@ -246,14 +249,14 @@ fn key_offer<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
     pane(
         pal,
         container(body)
-            .padding(Padding::from([0, 12]))
+            .padding(Padding::from([0, sp.space_xs]))
             .width(Length::Fill)
             .height(Length::Fill)
             .align_y(Alignment::Center)
             .into(),
     )
     .width(Length::Fill)
-    .height(app.offer_height() - 8)
+    .height(app.offer_height() - u32::from(sp.space_xxs))
     .into()
 }
 
@@ -264,7 +267,7 @@ pub fn drawer_page<'a>(page: impl Into<Element<'a, Message>>) -> Element<'a, Mes
 
 /// The key list in the context drawer, from the table the window handles its keys with.
 pub fn shortcuts<'a>() -> Element<'a, Message> {
-    let mut column = widget::Column::new().spacing(16);
+    let mut column = widget::Column::new().spacing(theme::spacing().space_s);
     for (group, lines) in keymap::listing(KEYS) {
         let mut section = widget::settings::section().title(fl::key_text(group));
         for (keys, label) in lines {
@@ -390,7 +393,7 @@ fn result_row<'a>(
 ) -> Element<'a, Message> {
     let row = widget::Row::new()
         .align_y(Alignment::Center)
-        .spacing(12)
+        .spacing(theme::spacing().space_xs)
         .push(
             container(drawn(entry, app, SYMBOL_SIZE))
                 .center_x(Length::Fixed(40.0))
@@ -403,7 +406,7 @@ fn result_row<'a>(
         )
         .push(
             container(widget::text::caption(entry.short_code()).font(cosmic::font::mono()))
-                .padding(Padding::from([0, 12, 0, 0]))
+                .padding(Padding::from([0, theme::spacing().space_xs, 0, 0]))
                 .class(tinted(pal.muted, None, 0.0)),
         );
     let base = container(row)
@@ -420,7 +423,7 @@ fn result_row<'a>(
 fn section_header<'a>(pal: Palette, title: &str) -> Element<'a, Message> {
     container(widget::text::caption_heading(title.to_owned()))
         .height(HEADER_H)
-        .padding(Padding::from([0, 8]))
+        .padding(Padding::from([0, theme::spacing().space_xxs]))
         .align_y(Alignment::Center)
         .class(tinted(pal.muted, None, 0.0))
         .into()
@@ -494,7 +497,7 @@ fn key_value<'a>(pal: Palette, key: String, value: String, mono: bool) -> Elemen
         text = text.font(cosmic::font::mono());
     }
     widget::Row::new()
-        .spacing(8)
+        .spacing(theme::spacing().space_xxs)
         .push(
             container(widget::text::caption(key))
                 .width(96)
@@ -515,7 +518,7 @@ fn font_chips<'a>(pal: Palette, app: &Viewer, c: unicode::Char) -> Element<'a, M
             .class(tinted(pal.muted, None, 0.0))
             .into();
     }
-    let mut row = widget::Row::new().spacing(6);
+    let mut row = widget::Row::new().spacing(theme::spacing().space_xxs);
     for &family in families {
         let face = Font {
             family: font::Family::Name(family),
@@ -547,6 +550,7 @@ fn font_chips<'a>(pal: Palette, app: &Viewer, c: unicode::Char) -> Element<'a, M
 }
 
 fn detail<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
+    let sp = theme::spacing();
     let Some(entry) = app.selected() else {
         return widget::Space::new().into();
     };
@@ -571,22 +575,22 @@ fn detail<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
     };
     let buttons = widget::Column::new()
         .width(Length::Fill)
-        .spacing(8)
+        .spacing(sp.space_xxs)
         .push(
             widget::Row::new()
                 .width(Length::Fill)
-                .spacing(8)
+                .spacing(sp.space_xxs)
                 .push(button(fl!("viewer-copy"), CopyAs::Character, true).width(Length::Fill))
                 .push(favorite_button(app)),
         )
         .push(
             widget::Row::new()
-                .spacing(8)
+                .spacing(sp.space_xxs)
                 .push(button(fl!("viewer-copy-code"), CopyAs::Code, false).width(Length::Fill))
                 .push(button(fl!("viewer-copy-html"), CopyAs::Html, false).width(Length::Fill)),
         );
     let mut facts = widget::Column::new()
-        .spacing(6)
+        .spacing(sp.space_xxs)
         .push(key_value(
             pal,
             fl!("viewer-code-point"),
@@ -624,7 +628,7 @@ fn detail<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
         }
     }
     let mut info = widget::Column::new()
-        .spacing(12)
+        .spacing(sp.space_xs)
         .push(big)
         .push(widget::text::title4(entry.name()))
         .push(facts);
@@ -637,11 +641,11 @@ fn detail<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
             .push(font_chips(pal, app, c));
     }
     widget::Column::new()
-        .spacing(12)
-        .padding(16)
+        .spacing(sp.space_xs)
+        .padding(sp.space_s)
         // The scroll bar has its own strip, beside the preview and the font cards.
         .push(
-            widget::scrollable(container(info).padding(Padding::from([0, 12, 0, 0])))
+            widget::scrollable(container(info).padding(Padding::from([0, sp.space_xs, 0, 0])))
                 .height(Length::Fill),
         )
         .push(buttons)
@@ -665,11 +669,12 @@ fn favorite_button<'a>(app: &Viewer) -> Element<'a, Message> {
 /// The detail of a window with no room for the pane: the character, its name and code, and the
 /// two things most done with it.
 fn strip<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
+    let sp = theme::spacing();
     let Some(entry) = app.selected() else {
         return widget::Space::new().into();
     };
     let names = widget::Column::new()
-        .spacing(4)
+        .spacing(sp.space_xxxs)
         .width(Length::Fill)
         .push(
             container(widget::text::body(entry.name()).wrapping(Wrapping::None))
@@ -686,8 +691,8 @@ fn strip<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
         fl!("viewer-copy")
     };
     widget::Row::new()
-        .spacing(12)
-        .padding(Padding::from([0, 12]))
+        .spacing(sp.space_xs)
+        .padding(Padding::from([0, sp.space_xs]))
         .align_y(Alignment::Center)
         .push(drawn(entry, app, 40.0))
         .push(names)
@@ -698,12 +703,13 @@ fn strip<'a>(pal: Palette, app: &Viewer) -> Element<'a, Message> {
 }
 
 pub fn window(app: &Viewer) -> Element<'_, Message> {
+    let sp = theme::spacing();
     let pal = Palette::current();
     let shape = shape::shape(app.room);
     let grid_pane = pane(
         pal,
         container(grid(pal, app))
-            .padding(12)
+            .padding(sp.space_xs)
             .width(Length::Fill)
             .height(Length::Fill)
             .clip(true)
@@ -711,17 +717,17 @@ pub fn window(app: &Viewer) -> Element<'_, Message> {
     )
     .width(Length::Fill)
     .height(Length::Fill);
-    let mut middle = widget::Column::new().spacing(8).push(grid_pane);
+    let mut middle = widget::Column::new().spacing(sp.space_xxs).push(grid_pane);
     if shape != Shape::Wide {
         middle = middle.push(
             pane(pal, strip(pal, app))
                 .width(Length::Fill)
-                .height(STRIP_H - 8),
+                .height(STRIP_H - u32::from(sp.space_xxs)),
         );
     }
     let mut row = widget::Row::new()
-        .spacing(8)
-        .padding(Padding::from([0, 8, 8, 8]));
+        .spacing(sp.space_xxs)
+        .padding(Padding::from([0, sp.space_xxs, sp.space_xxs, sp.space_xxs]));
     if shape != Shape::Narrow && app.sidebar {
         row = row.push(sidebar(app, false));
     }
@@ -735,12 +741,17 @@ pub fn window(app: &Viewer) -> Element<'_, Message> {
     }
     let search = (!app.search_in_header()).then(|| {
         container(search_field(app))
-            .padding(Padding::from([0, 8]))
-            .height(SEARCH_H)
+            .padding(Padding::from([0, sp.space_xxs]))
+            .height(search_h())
     });
-    let offer = app
-        .offers_key()
-        .then(|| container(key_offer(pal, app)).padding(Padding::from([0, 8, 8, 8])));
+    let offer = app.offers_key().then(|| {
+        container(key_offer(pal, app)).padding(Padding::from([
+            0,
+            sp.space_xxs,
+            sp.space_xxs,
+            sp.space_xxs,
+        ]))
+    });
     let panes = widget::Column::new()
         .push_maybe(search)
         .push_maybe(offer)
@@ -758,7 +769,7 @@ pub fn window(app: &Viewer) -> Element<'_, Message> {
         .on_press(Message::ToggleSidebar);
         layers = layers.push(
             widget::Row::new()
-                .padding(Padding::from([0, 0, 8, 8]))
+                .padding(Padding::from([0, 0, sp.space_xxs, sp.space_xxs]))
                 .push(cosmic::iced::widget::opaque(sidebar(app, true)))
                 .push(scrim),
         );

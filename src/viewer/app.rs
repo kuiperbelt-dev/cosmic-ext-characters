@@ -28,7 +28,7 @@ use crate::keymap;
 use crate::model::{CELL_H, Content, Items, Kind, Picked, Pos, Section};
 use crate::recents::{Favorites, Recents};
 use crate::settings::Config;
-use crate::{APP_ID, NAME, fl, log};
+use crate::{APP_ID, NAME, fl};
 
 pub const WINDOW: (f32, f32) = (1080.0, 680.0);
 const MIN_WINDOW: (f32, f32) = (360.0, 400.0);
@@ -37,12 +37,8 @@ const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const AUTHOR: &str = "Preston Brown";
 /// The narrowest the panes are with a drawer beside them.
 const NEEDS: f32 = 648.0;
-/// Window height not taken by the grid: the header and the padding around the panes.
-const CHROME_H: u32 = 72;
 /// The detail strip under the grid of a window too narrow for the pane.
 pub const STRIP_H: u32 = 96;
-/// The search box over the panes of a window whose header has no room for it.
-pub const SEARCH_H: u32 = 48;
 /// The narrowest header that holds the search box beside the menus.
 const HEADER_SEARCH_W: u32 = 460;
 const FLASH: Duration = Duration::from_millis(1800);
@@ -52,6 +48,16 @@ const DRAWN: Duration = Duration::from_millis(60);
 pub const FONT_SAMPLES: usize = 4;
 /// How many rows one wheel notch moves.
 const WHEEL_ROWS: f32 = 2.0;
+
+/// Window height not taken by the grid: the header and the padding around the panes.
+fn chrome_h() -> u32 {
+    48 + 2 * u32::from(cosmic::theme::spacing().space_xs)
+}
+
+/// The search box over the panes of a window whose header has no room for it.
+pub fn search_h() -> u32 {
+    32 + 2 * u32::from(cosmic::theme::spacing().space_xxs)
+}
 
 /// What a copy puts on the clipboard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -319,7 +325,7 @@ impl Viewer {
             fonts: HashMap::new(),
             flash: None,
             flashes: 0,
-            view_h: WINDOW.1 as u32 - CHROME_H,
+            view_h: WINDOW.1 as u32 - chrome_h(),
             width: WINDOW.0 as u32,
             height: WINDOW.1 as u32,
             room: WINDOW.0 as u32,
@@ -349,9 +355,13 @@ impl Viewer {
         let narrow = shape::shape(self.room) == Shape::Narrow;
         self.sidebar_over &= narrow;
         let cols = shape::cols(self.room, self.sidebar);
-        let taken = CHROME_H
+        let taken = chrome_h()
             + self.offer_height()
-            + if self.search_in_header() { 0 } else { SEARCH_H }
+            + if self.search_in_header() {
+                0
+            } else {
+                search_h()
+            }
             + match shape::shape(self.room) {
                 Shape::Wide => 0,
                 Shape::Medium | Shape::Narrow => STRIP_H,
@@ -475,7 +485,7 @@ impl Viewer {
             CopyAs::Code => e.code(&self.config),
             CopyAs::Html => e.html(&self.config),
         };
-        log("copied");
+        cosmic_ext_log::debug!("copied", "copied");
         // Closing right after a copy must not end the process before the holder has the text.
         let holding = crate::leave::Unfinished::start();
         let mut picks = Recents::load(Recents::default_path());
@@ -638,7 +648,10 @@ impl Viewer {
                 if held {
                     Task::none()
                 } else {
-                    log("no clipboard holder; copying from this window");
+                    cosmic_ext_log::warning!(
+                        "clipboard-holder-failed",
+                        "No clipboard holder; copying from this window"
+                    );
                     cosmic::iced::clipboard::write(text)
                 }
             }
@@ -749,13 +762,16 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         }
         Ok(None) => {
             if crate::ipc::raise_viewer(&socket, &query).is_ok() {
-                log("viewer already open, raised it");
+                cosmic_ext_log::debug!("viewer-raised", "viewer already open, raised it");
                 return Ok(());
             }
             None
         }
         Err(e) => {
-            log(&format!("viewer socket unavailable: {e}"));
+            cosmic_ext_log::warning!(
+                "viewer-socket-unavailable",
+                "The viewer's socket is unavailable: {e}"
+            );
             None
         }
     };
@@ -922,7 +938,7 @@ fn open_url(url: String) {
     std::thread::spawn(
         move || match std::process::Command::new("xdg-open").arg(&url).status() {
             Ok(status) if status.success() => {}
-            _ => log("could not open the web page"),
+            _ => cosmic_ext_log::error!("web-page-failed", "The web page could not be opened"),
         },
     );
 }

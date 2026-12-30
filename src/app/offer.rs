@@ -5,7 +5,6 @@ use cosmic::widget::text_input;
 
 use super::{Characters, Message, search_id};
 use crate::keys::{self, Setup, State};
-use crate::log;
 
 /// What the line says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,8 +37,8 @@ pub(super) fn offer_now(setup: &Setup) -> Option<Offer> {
         Ok(State::Free) => Some(Offer::Ask),
         Ok(State::Taken(what)) => Some(Offer::Taken(what)),
         Ok(State::Ours | State::Elsewhere(_)) => None,
-        Err(e) => {
-            log(&format!("the shortcuts could not be read: {e}"));
+        Err(_) => {
+            cosmic_ext_log::warning!("shortcuts-unreadable", "The shortcuts could not be read");
             None
         }
     }
@@ -61,8 +60,11 @@ impl Characters {
                     Ok(State::Ours | State::Elsewhere(_)) => Some(Offer::Done),
                     Ok(State::Taken(what)) => Some(Offer::Taken(what)),
                     Ok(State::Free) => Some(Offer::Failed),
-                    Err(e) => {
-                        log(&format!("the shortcut was not changed: {e}"));
+                    Err(_) => {
+                        cosmic_ext_log::error!(
+                            "shortcut-change-failed",
+                            "The shortcut was not changed"
+                        );
                         Some(Offer::Failed)
                     }
                 }
@@ -76,8 +78,11 @@ impl Characters {
                     setup.unmark_answered();
                     offer_now(setup)
                 }
-                Err(e) => {
-                    log(&format!("the shortcut was not changed: {e}"));
+                Err(_) => {
+                    cosmic_ext_log::error!(
+                        "shortcut-change-failed",
+                        "The shortcut was not changed"
+                    );
                     Some(Offer::Failed)
                 }
             },

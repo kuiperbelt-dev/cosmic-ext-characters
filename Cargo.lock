@@ -954,10 +954,11 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-characters"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "characters-data",
  "cosmic-blur-shape",
+ "cosmic-ext-log",
  "cosmic-ext-new-id",
  "cosmic-ext-parts",
  "cosmic-protocols",
@@ -981,6 +982,10 @@ dependencies = [
  "xkbcommon 0.8.0",
  "zbus 5.19.0",
 ]
+
+[[package]]
+name = "cosmic-ext-log"
+version = "0.1.0"
 
 [[package]]
 name = "cosmic-ext-new-id"

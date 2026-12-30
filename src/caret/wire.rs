@@ -62,7 +62,7 @@ use super::keys::Keyboard;
 use super::moves::Moves;
 use super::shm::Buffer;
 use crate::focus::{self, Lookup};
-use crate::{layout, lend, log};
+use crate::{layout, lend};
 
 /// How long the focused app gets to say it has a text field, for the first input method object
 /// and for a second one. Qt 6 ignores the first when it met no input method before: it notes its
@@ -197,8 +197,11 @@ pub fn open() -> io::Result<(Link, UnboundedReceiver<(u64, Event)>)> {
             let mut out = Outbox::new(events);
             let end = match run(&inbox, &woken, &mut out) {
                 Ok(end) => end,
-                Err(e) => {
-                    log(&format!("caret panel: {e}"));
+                Err(_) => {
+                    cosmic_ext_log::warning!(
+                        "caret-failed",
+                        "The panel at the cursor lost its connection"
+                    );
                     End::Closed("the connection failed")
                 }
             };
@@ -530,18 +533,22 @@ fn serve(
                 let since = *active_since.get_or_insert(now);
                 if let Some((.., w, h)) = wire.cursor {
                     // Its place would give away how long a password is.
-                    log(&format!(
+                    cosmic_ext_log::debug!(
+                        "caret-opened",
                         "caret panel: cursor {w}x{h}, {:?}, after {:.1} ms",
                         wire.place(),
                         started.elapsed().as_secs_f64() * 1000.0
-                    ));
+                    );
                     if asked {
                         wire.method.preedit(&objects.method, "");
                     }
                     let guard = match Guard::start(queue.as_fd()) {
                         Ok(guard) => guard,
                         Err(e) => {
-                            log(&format!("caret panel: no guard process: {e}"));
+                            cosmic_ext_log::warning!(
+                                "caret-guard-failed",
+                                "No panel at the cursor: no guard process: {e}"
+                            );
                             return Ok(End::NoCursor("nothing would watch over the keyboard"));
                         }
                     };

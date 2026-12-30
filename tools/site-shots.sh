@@ -67,7 +67,7 @@ done
 [ -n "$wl" ] || { echo "site-shots: cosmic-comp did not start" >&2; tail "$work/comp.log" >&2; exit 2; }
 sleep 2
 inner=("${base[@]}" WAYLAND_DISPLAY="$wl" GDK_BACKEND=wayland XDG_CURRENT_DESKTOP=COSMIC
-  CHARACTERS_SOCKET="$work/sock" CHARACTERS_NO_START=1
+  CHARACTERS_SOCKET="$work/sock" CHARACTERS_NO_START=1 KUIPERBELT_LOG=stderr
   CHARACTERS_CARET_DISPLAY="$work/run/$wl" CHARACTERS_NO_KEYS_OFFER=1)
 refuse_live "${inner[@]}"
 output=$("${inner[@]}" cosmic-randr list --kdl | sed -n 's/^output "\([^"]*\)".*/\1/p' | head -1)

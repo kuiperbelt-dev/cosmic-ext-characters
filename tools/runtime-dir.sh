@@ -11,7 +11,7 @@ own_runtime() {
   vdesk_socket=$(vdesk sh sh -c 'case $WAYLAND_DISPLAY in /*) echo "$WAYLAND_DISPLAY" ;; *) echo "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ;; esac')
   mkdir -p "$1/run" && chmod 700 "$1/run"
   ln -sfn "$vdesk_socket" "$1/run/wayland-vdesk"
-  own_env=(XDG_RUNTIME_DIR="$1/run" WAYLAND_DISPLAY=wayland-vdesk CHARACTERS_NO_KEYS_OFFER=1)
+  own_env=(XDG_RUNTIME_DIR="$1/run" WAYLAND_DISPLAY=wayland-vdesk CHARACTERS_NO_KEYS_OFFER=1 KUIPERBELT_LOG=stderr)
 }
 
 # refuse_live RUN...: before the first key. RUN runs a command with the environment the programs

@@ -10,7 +10,6 @@ use cosmic::iced::{Subscription, window};
 use super::Message;
 use crate::ipc::{self, Command};
 use crate::keymap::{self, Binding, Chord};
-use crate::log;
 use crate::model::CELL_H;
 
 /// A surface got its first size (`Opened`) or a new one (`Resized`), or the keyboard.
@@ -237,16 +236,33 @@ pub(super) fn control_socket() -> Subscription<Message> {
             let listener = match listener {
                 Ok(l) => l,
                 Err(e) => {
-                    log(&format!("control socket unavailable: {e}"));
+                    cosmic_ext_log::error!(
+                        "socket-unavailable",
+                        "The control socket is unavailable: {e}"
+                    );
                     return;
                 }
             };
+            let mut failing = false;
             loop {
                 let stream = match listener.accept().await {
-                    Ok((stream, _)) => stream,
+                    Ok((stream, _)) => {
+                        if std::mem::take(&mut failing) {
+                            cosmic_ext_log::info!(
+                                "socket-recovered",
+                                "The control socket takes connections again"
+                            );
+                        }
+                        stream
+                    }
                     Err(e) => {
                         // Out of file descriptors, say: retrying at once would spin.
-                        log(&format!("control socket accept failed: {e}"));
+                        if !std::mem::replace(&mut failing, true) {
+                            cosmic_ext_log::error!(
+                                "socket-failing",
+                                "The control socket takes no connections: {e}"
+                            );
+                        }
                         tokio::time::sleep(Duration::from_millis(200)).await;
                         continue;
                     }

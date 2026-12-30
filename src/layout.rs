@@ -18,6 +18,8 @@ pub const OFFER_H: u32 = 44;
 pub const BORDER: u32 = 1;
 pub const EMOJI_SIZE: f32 = 24.0;
 pub const TONE_BUTTON: u32 = 40;
+/// A button with a label: the popup's lines are too low for the taller ones of a spacious desktop.
+pub const BUTTON_H: u16 = 32;
 pub const GAP: u32 = 8;
 
 /// Transparent border around the panel; the drop shadow is drawn into it. At the text cursor it is

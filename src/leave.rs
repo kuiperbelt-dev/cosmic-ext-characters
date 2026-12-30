@@ -37,7 +37,7 @@ fn wait_for(count: &AtomicUsize) {
 pub fn leave() -> ! {
     wait_for(&UNFINISHED);
     crate::ipc::remove_claimed_socket();
-    crate::log("closing");
+    cosmic_ext_log::debug!("closing", "closing");
     std::process::exit(0)
 }
 

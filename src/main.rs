@@ -46,12 +46,6 @@ pub const APP_ID: &str = "dev.kuiperbelt.Characters";
 
 const USAGE: &str = "usage: cosmic-ext-characters serve | toggle | show | hide | quit | viewer [--search TEXT] | keys install|remove|status | --version";
 
-/// A log line on stderr, stamped with CLOCK_REALTIME microseconds so it lines up with the client's
-/// send time. Lines hold timings and errors, never what was typed or picked.
-pub fn log(what: &str) {
-    say!("[{}] {what}", now_us());
-}
-
 /// Puts SIGCHLD back to its default. An ignored disposition survives `exec`, and a process that
 /// inherits it can never wait for its own children: `Command::output()` fails with ECHILD.
 pub fn restore_default_sigchld() {
@@ -61,9 +55,10 @@ pub fn restore_default_sigchld() {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    start_log(&args);
     // Before anything reads or makes a settings folder.
     if !carried::take_over(&args) {
-        log("starting at login is turned off");
+        cosmic_ext_log::info!("login-off", "Starting at login is turned off");
         return;
     }
     let result: Result<(), Box<dyn std::error::Error>> = match args.first().map(String::as_str) {
@@ -105,16 +100,31 @@ fn main() {
         }
     };
     if let Err(e) = result {
-        log(&format!("error: {e}"));
+        // Only the system's own errors: another library's text may hold a path.
+        match e.downcast_ref::<std::io::Error>() {
+            Some(e) => cosmic_ext_log::error!("command-failed", "The command failed: {e}"),
+            None => cosmic_ext_log::error!("command-failed", "The command failed"),
+        }
         std::process::exit(1);
     }
+}
+
+/// Names the program in the log. The service and the viewer note their start; the clients and helpers
+/// run at every key press or copy, and do not.
+fn start_log(args: &[String]) {
+    let start = match args.first().map(String::as_str) {
+        Some("serve" | "viewer") => cosmic_ext_log::start,
+        _ => cosmic_ext_log::start_quietly,
+    };
+    start("cosmic-ext-characters", env!("CARGO_PKG_VERSION"));
 }
 
 /// Exits with one plain sentence when there is no Wayland compositor to draw on.
 fn require_compositor() {
     if let Err(e) = wayland_client::Connection::connect_to_env() {
-        say!(
-            "cosmic-ext-characters: no Wayland desktop to show the picker on ({e}). Run it inside a COSMIC session."
+        cosmic_ext_log::error!(
+            "no-desktop",
+            "No Wayland desktop to show the picker on ({e}). Run it inside a COSMIC session."
         );
         std::process::exit(1);
     }
@@ -144,10 +154,10 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
     // Claim the socket before the UI starts: a second `serve` (autostart and a key press racing at
     // login) exits here instead of orphaning the first.
     let Some((_claim, listener)) = ipc::claim(&ipc::socket_path())? else {
-        log("a service is already running");
+        cosmic_ext_log::debug!("already-running", "a service is already running");
         return Ok(());
     };
-    log_to_file_unless_terminal();
+    remove_old_log();
     ipc::set_listener(listener);
     keys_offer::start();
     // The viewer is started as a separate process and never waited for.
@@ -177,7 +187,8 @@ fn quit() -> Result<(), Box<dyn std::error::Error>> {
     let deadline = Instant::now() + QUIT_TIMEOUT;
     while UnixStream::connect(&path).is_ok() {
         if Instant::now() > deadline {
-            return Err("the service did not stop".into());
+            cosmic_ext_log::error!("quit-failed", "The service did not stop");
+            std::process::exit(1);
         }
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -211,7 +222,7 @@ fn send(cmd: Command, start: bool) -> std::io::Result<()> {
 }
 
 fn start_service() -> std::io::Result<()> {
-    log("no service running; starting one");
+    cosmic_ext_log::debug!("starting-service", "no service running; starting one");
     let exe = std::env::current_exe()?;
     std::process::Command::new(exe)
         .arg("serve")
@@ -223,27 +234,10 @@ fn start_service() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Sends the service's stdout and stderr to the log beside the socket, however it was started,
-/// unless a terminal is watching.
-fn log_to_file_unless_terminal() {
-    use std::io::IsTerminal;
-    use std::os::fd::AsRawFd;
-    if std::io::stderr().is_terminal() {
-        return;
-    }
-    let path = ipc::socket_path().with_extension("log");
-    // A new service starts a new log: the file lives in memory (tmpfs) and would only grow.
-    match std::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(&path)
-    {
-        Ok(file) => unsafe {
-            libc::dup2(file.as_raw_fd(), libc::STDOUT_FILENO);
-            libc::dup2(file.as_raw_fd(), libc::STDERR_FILENO);
-        },
-        Err(e) => log(&format!("can't open {}: {e}", path.display())),
+/// Removes the log file that version 0.1.5 and earlier wrote beside the socket.
+fn remove_old_log() {
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let _ = std::fs::remove_file(std::path::Path::new(&dir).join("cosmic-ext-characters.log"));
     }
 }
 

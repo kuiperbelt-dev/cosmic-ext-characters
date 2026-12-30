@@ -81,7 +81,7 @@ viewer_pid=$(mine "cosmic-ext-characters viewer --search zebraq" | head -n 1)
 # An ignored SIGCHLD survives exec and would make fc-list fail inside the viewer.
 ign=$(awk '/SigIgn/ {print $2}' "/proc/${viewer_pid:-0}/status" 2> /dev/null || echo 0)
 check "the viewer started by the service does not ignore SIGCHLD" "0" "$(( 0x${ign:-0} & 0x10000 ? 1 : 0 ))"
-check "the popup closed when the viewer opened" "2" "$(grep -c '^\[[0-9]*\] hide$' "$log" || true)"
+check "the popup closed when the viewer opened" "2" "$(grep -c ' debug: hide$' "$log" || true)"
 [ -n "$viewer_pid" ] && kill "$viewer_pid" 2> /dev/null || true
 sleep 0.5
 ctl quit > /dev/null

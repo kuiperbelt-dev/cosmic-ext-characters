@@ -156,7 +156,10 @@ impl Setup {
         if let Err(e) = fs::remove_file(path)
             && e.kind() != io::ErrorKind::NotFound
         {
-            crate::log(&format!("could not reopen the key offer: {e}"));
+            cosmic_ext_log::warning!(
+                "offer-record-failed",
+                "The offer of a shortcut could not be opened again: {e}"
+            );
         }
     }
 }
@@ -168,7 +171,10 @@ fn mark(path: &Path) {
         .map_or(Ok(()), fs::create_dir_all)
         .and_then(|()| fs::File::create(path).map(drop));
     if let Err(e) = result {
-        crate::log(&format!("could not record the key offer: {e}"));
+        cosmic_ext_log::warning!(
+            "offer-record-failed",
+            "The offer of a shortcut could not be recorded: {e}"
+        );
     }
 }
 

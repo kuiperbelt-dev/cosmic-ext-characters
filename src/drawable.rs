@@ -68,7 +68,7 @@ pub fn prepare_fonts() {
         if drawn.is_empty()
             && let Err(e) = db.load_font_file(&own)
         {
-            crate::log(&format!("emoji font not loaded: {e}"));
+            cosmic_ext_log::warning!("emoji-font-failed", "The emoji font was not loaded: {e}");
             NO_EMOJI.store(true, Ordering::Relaxed);
         }
     });
@@ -167,21 +167,25 @@ pub fn start() {
         .spawn(|| {
             let started = std::time::Instant::now();
             let Some(mut hidden) = ask().as_deref().and_then(Hidden::parse) else {
-                crate::log("emoji font not read; every emoji is listed");
+                cosmic_ext_log::warning!(
+                    "emoji-font-failed",
+                    "The emoji font was not read; every emoji is listed"
+                );
                 return;
             };
-            crate::log(&format!(
+            cosmic_ext_log::debug!(
+                "fonts",
                 "fonts: {} emoji not drawn, {} without tones, {} symbols in no font, {:.1} ms",
                 hidden.gone.len(),
                 hidden.untoned.len(),
                 hidden.no_font.len(),
                 started.elapsed().as_secs_f64() * 1000.0
-            ));
+            );
             characters_data::set_untoned(std::mem::take(&mut hidden.untoned));
             let _ = HIDDEN.set(hidden);
         });
     if let Err(e) = spawned {
-        crate::log(&format!("emoji font not read: {e}"));
+        cosmic_ext_log::warning!("emoji-font-failed", "The emoji font was not read: {e}");
     }
 }
 

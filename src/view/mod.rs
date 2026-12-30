@@ -568,7 +568,11 @@ fn offer_line<'a>(offer: &Offer) -> Element<'a, Message> {
         } else {
             widget::button::standard(label)
         };
-        row = row.push(button.on_press(Message::Offer(action)));
+        row = row.push(
+            button
+                .height(layout::BUTTON_H)
+                .on_press(Message::Offer(action)),
+        );
     }
     container(row)
         .padding(Padding::from([0, layout::PAD as u16]))
@@ -663,7 +667,11 @@ fn undo_toast<'a>(pal: Palette, shape: layout::Shape) -> Element<'a, Message> {
         .spacing(16)
         .align_y(Alignment::Center)
         .push(widget::text::body(fl!("toast-tones-reset")))
-        .push(widget::button::text(fl!("toast-undo")).on_press(Message::UndoReset));
+        .push(
+            widget::button::text(fl!("toast-undo"))
+                .height(layout::BUTTON_H)
+                .on_press(Message::UndoReset),
+        );
     let inner = container(row)
         .padding(Padding::from([0, 4]).left(16))
         .height(layout::STATUS_H - 6)

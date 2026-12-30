@@ -28,7 +28,7 @@ pub fn ask() -> Option<Loan> {
         Some(false) => ("did not lend", None),
         None => ("has not answered about", Some(Loan(stream))),
     };
-    crate::log(&format!("the typing service {lent} its place, {ms:.1} ms"));
+    cosmic_ext_log::debug!("lend", "the typing service {lent} its place, {ms:.1} ms");
     loan
 }
 

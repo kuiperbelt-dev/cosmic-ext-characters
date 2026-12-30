@@ -68,7 +68,7 @@ done
 [ -n "$wl" ] || { echo "insert-nested-check: cosmic-comp did not start" >&2; tail "$work/comp.log" >&2; exit 2; }
 sleep 2
 inner=("${base[@]}" XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$wl" GDK_BACKEND=wayland
-  XDG_CURRENT_DESKTOP=COSMIC CHARACTERS_SOCKET="$work/sock" CHARACTERS_NO_START=1)
+  XDG_CURRENT_DESKTOP=COSMIC CHARACTERS_SOCKET="$work/sock" CHARACTERS_NO_START=1 KUIPERBELT_LOG=stderr)
 refuse_live "${inner[@]}"
 # bg NAME CMD...: CMD in the nested desktop, in a process group of its own.
 bg() {
@@ -291,10 +291,8 @@ fi
 
 # The popup may not wait for the compositor to say where the focus is: the time from each show to
 # that answer stays within the first frame's budget. sway has no such protocol, so only this sees it.
-share=$(tr -d '\0' < "$work/sock.log" | awk '
-  { t = substr($1, 2, length($1) - 2) }
-  /show, sent at/ { asked = t }
-  / focused window:/ && asked { ms = (t - asked) / 1000; if (ms > max) max = ms; asked = 0; n++ }
+share=$(tr -d '\0' < "$work/serve.log" | awk '
+  /focused window after/ { ms = $(NF); for (i = 1; i < NF; i++) if ($i == "after") ms = $(i + 1); if (ms + 0 > max) max = ms; n++ }
   END { if (n) printf "%.1f", max; else print "none" }')
 if awk -v m="$share" 'BEGIN { exit !(m != "none" && m < 50) }'; then
   echo "ok   the window lookup adds at most $share ms to a show"
@@ -302,5 +300,5 @@ else
   echo "FAIL window lookup on a show: $share ms, budget 50 ms"; fail=1
 fi
 
-[ "$fail" = 0 ] || { echo "--- service log"; tail -n 40 "$work/sock.log"; }
+[ "$fail" = 0 ] || { echo "--- service log"; tail -n 40 "$work/serve.log"; }
 exit $fail

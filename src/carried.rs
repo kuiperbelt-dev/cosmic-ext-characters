@@ -2,8 +2,6 @@
 
 use cosmic_ext_new_id::{Carried, LoginItem, carry, carry_login_item, home_folders, xdg};
 
-use crate::log;
-
 /// The ID up to version 0.1.1.
 const BEFORE: &str = "io.github.prestonbrown.cosmic-ext-characters";
 
@@ -11,9 +9,10 @@ const BEFORE: &str = "io.github.prestonbrown.cosmic-ext-characters";
 /// the user has turned that off under the earlier ID, and it has to end.
 pub fn take_over(args: &[String]) -> bool {
     if let Carried::Failed(e) = carry(&home_folders(BEFORE, crate::APP_ID)) {
-        log(&format!(
-            "the settings of the earlier version were not taken over: {e}"
-        ));
+        cosmic_ext_log::warning!(
+            "settings-not-carried",
+            "The settings of the earlier version were not taken over: {e}"
+        );
     }
     // Every program of the app comes here, so only a login before any other start finds the item
     // still to be taken over: a service that the window or the shortcut starts never ends here.
@@ -22,9 +21,10 @@ pub fn take_over(args: &[String]) -> bool {
     match item {
         Some(Ok(LoginItem::Off)) => args != ["serve"],
         Some(Err(e)) => {
-            log(&format!(
-                "the login item of the earlier version was not taken over: {e}"
-            ));
+            cosmic_ext_log::warning!(
+                "login-item-not-carried",
+                "The login item of the earlier version was not taken over: {e}"
+            );
             true
         }
         _ => true,

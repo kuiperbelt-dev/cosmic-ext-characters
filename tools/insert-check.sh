@@ -23,7 +23,7 @@ python3 -I -c 'import gi; gi.require_version("Gtk", "4.0")' || { echo "insert-ch
 
 export VDESK_NAME=${VDESK_NAME:-characters-insert-$$}
 work=$(mktemp -d "${TMPDIR:-/tmp}/characters-insert.XXXXXX")
-sock=$work/sock log=$work/sock.log
+sock=$work/sock log=$work/serve.log
 cfg=$work/config/cosmic/dev.kuiperbelt.Characters/v1
 cleanup() {
   stop serve target holder 2> /dev/null || true

@@ -237,5 +237,6 @@ Which apps take it directly is under [Inserting](#inserting).
 **The newest emoji are not listed, or one has no skin tones.** The installed Noto Color Emoji font
 is older than 2.051, as on Ubuntu 24.04. Characters leaves out what the font cannot draw.
 
-**The log.** The service writes `$XDG_RUNTIME_DIR/cosmic-ext-characters.log`. It holds timings and
-errors, not what you typed or picked.
+**The log.** Errors go to the system log, with timings only while you are looking for a fault, and
+never what you typed or picked. Read it with `journalctl -t cosmic-ext-characters`. For more detail,
+quit Characters and run `KUIPERBELT_LOG=debug cosmic-ext-characters serve` in a terminal.

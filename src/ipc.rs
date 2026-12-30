@@ -49,8 +49,8 @@ impl Command {
 pub const SOCKET_VAR: &str = "CHARACTERS_SOCKET";
 
 /// `$CHARACTERS_SOCKET` if set (tests and vdesk runs use their own), otherwise
-/// `$XDG_RUNTIME_DIR/cosmic-ext-characters.sock`. Without a runtime directory the socket, lock and
-/// log go in a private per-user folder under `/tmp`, never in `/tmp` itself.
+/// `$XDG_RUNTIME_DIR/cosmic-ext-characters.sock`. Without a runtime directory the socket and lock go
+/// in a private per-user folder under `/tmp`, never in `/tmp` itself.
 pub fn socket_path() -> PathBuf {
     if let Some(p) = std::env::var_os(SOCKET_VAR) {
         return PathBuf::from(p);
@@ -62,7 +62,10 @@ pub fn socket_path() -> PathBuf {
             let uid = unsafe { libc::getuid() };
             let base = Path::new("/tmp");
             private_dir(base, uid).unwrap_or_else(|e| {
-                crate::log(&format!("no private folder for the socket: {e}"));
+                cosmic_ext_log::warning!(
+                    "socket-folder-failed",
+                    "No private folder for the socket: {e}"
+                );
                 base.join(format!("cosmic-ext-characters-{uid}"))
             })
         }

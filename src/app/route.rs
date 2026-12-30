@@ -5,11 +5,11 @@
 
 use std::time::{Duration, Instant};
 
-use text_insert::{Outcome, Report};
+use text_insert::{Outcome, Report, Why};
 
 use super::through_dictation;
 use crate::focus::{self, Lookup};
-use crate::{lend, log};
+use crate::lend;
 
 /// How one delivery ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,13 +33,29 @@ pub fn after_insert(report: Report) -> Delivery {
     }
 }
 
+/// A report for the log: the outcome without the error text it may carry.
+pub(super) fn word(report: &Report) -> &'static str {
+    match &report.outcome {
+        Outcome::Inserted => "inserted",
+        Outcome::NotInserted(Why::NoProtocol) => "no input method protocol",
+        Outcome::NotInserted(Why::Unavailable) => "another input method holds the seat",
+        Outcome::NotInserted(Why::NoTextField) => "no text field",
+        Outcome::NotInserted(Why::OtherWindow) => "another window",
+        Outcome::NotInserted(Why::Failed(_)) => "the connection failed",
+        Outcome::Unknown(_) => "not confirmed",
+    }
+}
+
 /// Sends `text` to the window `target` names, never to another one, once the popup is closed.
 pub async fn run(text: String, target: Lookup) -> Delivery {
     if target == Lookup::NoWindow {
         return into_layer_surface(text).await;
     }
     if !focus_is_back(target.clone(), focus::POPUP_SENT).await {
-        log("the window under the popup did not take the focus back");
+        cosmic_ext_log::debug!(
+            "focus-not-back",
+            "the window under the popup did not take the focus back"
+        );
         return COPY;
     }
     after_insert(by_input_method(text, move || focus::is_focused(&target)).await)
@@ -56,10 +72,12 @@ async fn by_input_method(text: String, may_send: impl Fn() -> bool + Send + 'sta
     })
     .await
     .unwrap_or_else(|e| Outcome::Unknown(e.to_string()).into());
-    log(&format!(
-        "input method: {report:?} in {:.1} ms",
+    cosmic_ext_log::debug!(
+        "insert",
+        "input method: {} in {:.1} ms",
+        word(&report),
         started.elapsed().as_secs_f64() * 1000.0
-    ));
+    );
     report
 }
 

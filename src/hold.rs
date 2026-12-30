@@ -47,11 +47,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         source.offer(mime.to_string());
     }
     device.set_selection(Some(&source));
-    crate::log("holding the clipboard");
+    cosmic_ext_log::debug!("clipboard-held", "holding the clipboard");
     while !holder.cancelled {
         queue.blocking_dispatch(&mut holder)?;
     }
-    crate::log("the clipboard went to another program");
+    cosmic_ext_log::debug!("clipboard-taken", "the clipboard went to another program");
     Ok(())
 }
 

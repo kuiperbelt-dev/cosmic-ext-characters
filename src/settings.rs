@@ -42,8 +42,8 @@ impl Config {
         *self = Config::load();
         let mut stored = self.clone();
         change(self);
-        if let Err(e) = stored.save_as(self.clone()) {
-            crate::log(&format!("could not save the settings: {e}"));
+        if stored.save_as(self.clone()).is_err() {
+            cosmic_ext_log::error!("settings-save-failed", "The settings could not be saved");
         }
     }
 

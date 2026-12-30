@@ -38,7 +38,10 @@ impl Recents {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => {
                 // The file exists but cannot be read: never overwrite what was not seen.
-                crate::log(&format!("could not read the picks, not saving: {e}"));
+                cosmic_ext_log::warning!(
+                    "picks-unreadable",
+                    "The picks could not be read, so none are saved: {e}"
+                );
                 return Recents { picks, path: None };
             }
         }
@@ -109,7 +112,7 @@ impl Recents {
             }
         }
         if let Err(e) = write_atomic(path, &out) {
-            crate::log(&format!("could not save the picks: {e}"));
+            cosmic_ext_log::error!("picks-save-failed", "The picks could not be saved: {e}");
         }
     }
 }
@@ -131,7 +134,10 @@ impl Favorites {
                 .collect(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(e) => {
-                crate::log(&format!("could not read the favorites, not saving: {e}"));
+                cosmic_ext_log::warning!(
+                    "favorites-unreadable",
+                    "The favorites could not be read, so none are saved: {e}"
+                );
                 return Favorites::default();
             }
         };
@@ -168,7 +174,10 @@ impl Favorites {
         let Some(path) = &self.path else { return };
         let out: String = self.chars.iter().map(|c| format!("{c}\n")).collect();
         if let Err(e) = write_atomic(path, &out) {
-            crate::log(&format!("could not save the favorites: {e}"));
+            cosmic_ext_log::error!(
+                "favorites-save-failed",
+                "The favorites could not be saved: {e}"
+            );
         }
     }
 }

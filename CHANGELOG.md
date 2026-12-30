@@ -1,5 +1,10 @@
 # Characters changelog
 
+## 0.1.6 (2026-12-30)
+
+- Buttons and spacing follow the density set in COSMIC.
+- Problems are written to the system log.
+
 ## 0.1.5 (2026-12-29)
 
 - The popup opens at the text cursor also while Shorthand or Prattle is running, once they are updated too.

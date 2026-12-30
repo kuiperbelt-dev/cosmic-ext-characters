@@ -11,7 +11,7 @@ use crate::caret;
 use crate::focus::{self, Focused, Lookup};
 use crate::ipc::{Command, now_us};
 use crate::model::Picked;
-use crate::{APP_ID, log, view};
+use crate::{APP_ID, view};
 
 mod at_cursor;
 mod chooser;
@@ -100,7 +100,11 @@ impl Characters {
             }
             Message::Placed { sent_us, window } => {
                 if self.opening.take() == Some(sent_us) {
-                    log(&format!("focused window: {window:?}"));
+                    cosmic_ext_log::debug!(
+                        "focused-window",
+                        "focused window after {:.1} ms: {window:?}",
+                        now_us().saturating_sub(sent_us) as f64 / 1000.0
+                    );
                     self.show(sent_us, window)
                 } else {
                     Task::none()
@@ -120,7 +124,7 @@ impl Characters {
                 self.hide_by_click()
             }
             Message::Control(Command::Quit) => {
-                log("quit requested");
+                cosmic_ext_log::debug!("quit", "quit requested");
                 crate::leave::leave()
             }
             Message::Query(q) => {
@@ -209,11 +213,15 @@ impl Characters {
                 self.hide()
             }
             Message::SetCopyOnly(copy_only) => {
-                log(if copy_only {
-                    "picking now only copies"
-                } else {
-                    "picking now inserts"
-                });
+                cosmic_ext_log::debug!(
+                    "copy-only",
+                    "{}",
+                    if copy_only {
+                        "picking now only copies"
+                    } else {
+                        "picking now inserts"
+                    }
+                );
                 self.update_config(|c| c.copy_only = copy_only);
                 // The menu stays, showing the switch in its new place.
                 Task::none()
@@ -358,10 +366,12 @@ impl Characters {
                     focus::panel_gaps(p.window.rect(), (size.width as i32, size.height as i32));
                 // The compositor repeats the size; the log keeps the first.
                 if !std::mem::replace(&mut p.size_logged, true) {
-                    log(&format!(
+                    cosmic_ext_log::debug!(
+                        "surface",
                         "surface {}x{}, blur gaps {gaps:?}",
-                        size.width, size.height
-                    ));
+                        size.width,
+                        size.height
+                    );
                 }
                 panel_shape(id, view::Palette::current().radius, gaps)
             }
@@ -371,9 +381,10 @@ impl Characters {
                 };
                 if let Some(sent) = p.sent_us.take() {
                     let ms = now_us().saturating_sub(sent) as f64 / 1000.0;
-                    log(&format!(
+                    cosmic_ext_log::debug!(
+                        "first-frame",
                         "first frame {ms:.2} ms after the client sent show"
-                    ));
+                    );
                     // The field takes the keyboard once the surface exists; a focus task issued
                     // with the surface runs before it and typed keys go nowhere.
                     return if p.reselect {
@@ -428,7 +439,7 @@ impl Characters {
             Message::Idle(n) => {
                 if self.popup.is_none() && n == self.hides {
                     crate::memory::drop_file_pages();
-                    log("idle: gave back file pages");
+                    cosmic_ext_log::debug!("idle-trim", "idle: gave back file pages");
                 }
                 Task::none()
             }
@@ -450,7 +461,7 @@ impl Application for Characters {
     }
 
     fn init(core: Core, _: ()) -> (Self, Task<Message>) {
-        log("service ready");
+        cosmic_ext_log::debug!("ready", "service ready");
         let anchor = window::Id::unique();
         let app = Characters {
             core,

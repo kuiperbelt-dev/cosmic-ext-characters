@@ -1,11 +1,8 @@
 //! How the window is laid out at its width.
 
-/// The sidebar and its spacing.
-const SIDEBAR: u32 = 232;
-/// The detail pane beside the grid, and its spacing.
-const DETAIL: u32 = 308;
-/// The window's own padding and the grid pane's.
-const PADDING: u32 = 40;
+/// The sidebar and the detail pane beside the grid, without their spacing.
+const SIDEBAR: u32 = 224;
+const DETAIL: u32 = 300;
 const CELL: u32 = 48;
 pub const MAX_COLS: usize = 10;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,13 +25,17 @@ pub fn shape(width: u32) -> Shape {
 
 /// Cells in a row of the grid. `sidebar`: a window with room for the sidebar beside the grid shows it.
 pub fn cols(width: u32, sidebar: bool) -> usize {
-    let shown = if sidebar { SIDEBAR } else { 0 };
+    let sp = cosmic::theme::spacing();
+    let gap = u32::from(sp.space_xxs);
+    // The window's own padding and the grid pane's.
+    let padding = 2 * gap + 2 * u32::from(sp.space_xs);
+    let shown = if sidebar { SIDEBAR + gap } else { 0 };
     let side = match shape(width) {
-        Shape::Wide => shown + DETAIL,
+        Shape::Wide => shown + DETAIL + gap,
         Shape::Medium => shown,
         Shape::Narrow => 0,
     };
-    ((width.saturating_sub(side + PADDING) / CELL) as usize).clamp(4, MAX_COLS)
+    ((width.saturating_sub(side + padding) / CELL) as usize).clamp(4, MAX_COLS)
 }
 
 #[cfg(test)]

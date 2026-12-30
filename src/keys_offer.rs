@@ -14,7 +14,7 @@ use zbus::blocking::{Connection, Proxy, fdo::DBusProxy};
 use zbus::zvariant::Value;
 
 use crate::keys::{self, Setup, State};
-use crate::{APP_ID, NAME, fl, log};
+use crate::{APP_ID, NAME, fl};
 
 /// The verb `serve` starts this process with.
 pub const COMMAND: &str = "offer-keys";
@@ -94,8 +94,8 @@ fn set_up(setup: &Setup) -> String {
         Ok(State::Ours | State::Elsewhere(_)) => fl!("keys-ours"),
         Ok(State::Taken(what)) => fl!("keys-used-by", what = what),
         Ok(State::Free) => fl!("keys-failed"),
-        Err(e) => {
-            log(&format!("keys offer: not set up: {e}"));
+        Err(_) => {
+            cosmic_ext_log::error!("shortcut-change-failed", "The shortcut was not set up");
             fl!("keys-failed")
         }
     }
@@ -121,7 +121,10 @@ fn spawn(args: &[&str]) {
             .spawn()
     });
     if let Err(e) = started {
-        log(&format!("keys offer: could not start {args:?}: {e}"));
+        cosmic_ext_log::error!(
+            "start-failed",
+            "The offered window or command could not be started: {e}"
+        );
     }
 }
 
@@ -144,13 +147,19 @@ pub fn run() {
                     || spawn(&["viewer"]),
                     |text| {
                         if let Err(e) = say(&text) {
-                            log(&format!("keys offer: could not show the result: {e}"));
+                            cosmic_ext_log::warning!(
+                                "notification-failed",
+                                "The result of the offer could not be shown: {}",
+                                word(&e)
+                            );
                         }
                     },
                 );
                 return;
             }
-            Err(e) => log(&format!("keys offer: not shown: {}", word(&e))),
+            Err(e) => {
+                cosmic_ext_log::debug!("offer-not-shown", "keys offer: not shown: {}", word(&e))
+            }
         }
         if attempt < TRIES {
             std::thread::sleep(EVERY);
@@ -195,7 +204,7 @@ fn ask(setup: &Setup) -> zbus::Result<Answer> {
     let (summary, body) = (fl!("keys-offer"), fl!("keys-offer-super"));
     let id = notify(&proxy, &summary, &body, &actions, -1)?;
     setup.mark_asked();
-    log("keys offer: asked");
+    cosmic_ext_log::debug!("offer-asked", "keys offer: asked");
     std::thread::spawn(move || {
         let mut changes = changes;
         if changes.next().is_some() {

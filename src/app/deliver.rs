@@ -9,7 +9,6 @@ use super::{
 };
 use crate::focus::Lookup;
 use crate::ipc::now_us;
-use crate::log;
 use crate::recents::Recents;
 use crate::settings::Config;
 
@@ -135,7 +134,7 @@ impl Characters {
             return self.insert_into_app(text, pick, target, keep_open);
         }
         remember(&pick);
-        log("copied");
+        cosmic_ext_log::debug!("copied", "copied");
         let text = self.collect(text);
         let copy = write_clipboard(&text);
         if keep_open {
@@ -159,7 +158,7 @@ impl Characters {
         target: Lookup,
         reopen: bool,
     ) -> Task<Message> {
-        log("inserting");
+        cosmic_ext_log::debug!("inserting", "inserting");
         self.resume = reopen
             .then(|| self.popup.as_ref().map(Popup::snapshot))
             .flatten();
@@ -209,7 +208,7 @@ impl Characters {
 
     /// The popup that came back to copy has the keyboard.
     pub(super) fn copy_pending(&mut self, pending: PendingCopy) -> Task<Message> {
-        log("copied, as it could not be inserted");
+        cosmic_ext_log::debug!("copied", "copied, as it could not be inserted");
         let text = self.collect(pending.text);
         let copy = write_clipboard(&text);
         if pending.stay {
@@ -280,7 +279,10 @@ fn start_viewer(args: &[&str]) {
         cmd.stdin(std::process::Stdio::null()).spawn()
     });
     match spawned {
-        Ok(_) => log("viewer started"),
-        Err(e) => log(&format!("could not start the viewer: {e}")),
+        Ok(_) => cosmic_ext_log::debug!("viewer-started", "viewer started"),
+        Err(e) => cosmic_ext_log::error!(
+            "viewer-start-failed",
+            "The character viewer could not be started: {e}"
+        ),
     }
 }

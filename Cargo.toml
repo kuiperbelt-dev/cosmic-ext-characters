@@ -1,6 +1,6 @@
 [package]
 name = "cosmic-ext-characters"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "An emoji and symbols picker for the COSMIC desktop"
@@ -11,6 +11,7 @@ members = [".", "crates/characters-data", "crates/cosmic-blur-shape", "crates/co
 
 [dependencies]
 characters-data = { path = "crates/characters-data" }
+cosmic-ext-log = { path = "vendor/cosmic-ext-parts/log" }
 cosmic-ext-new-id = { path = "vendor/cosmic-ext-parts/new-id" }
 cosmic-blur-shape = { path = "crates/cosmic-blur-shape" }
 cosmic-ext-parts = { path = "vendor/cosmic-ext-parts" }

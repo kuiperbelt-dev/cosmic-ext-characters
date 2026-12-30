@@ -5,7 +5,6 @@ use cosmic_shortcuts::Binding;
 
 use super::app::Viewer;
 use crate::keys::{self, Setup, State};
-use crate::log;
 
 /// What the line and the switch ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,9 +40,17 @@ pub struct Key {
     pub refused: Option<(String, String)>,
 }
 
-/// The line's height with the space under it: one row, or two where there is no room for one.
-const ROW_H: u32 = 48;
-const TWO_ROWS_H: u32 = 88;
+/// The line's height with the space under it: one row of a button, or two where there is no room for one.
+fn row_h() -> u32 {
+    let sp = cosmic::theme::spacing();
+    u32::from(sp.space_l) + 2 * u32::from(sp.space_xxs)
+}
+
+/// The words over the buttons.
+fn two_rows_h() -> u32 {
+    let sp = cosmic::theme::spacing();
+    u32::from(sp.space_l) + 20 + 3 * u32::from(sp.space_xxs) + u32::from(sp.space_xs)
+}
 /// the room from which the line is one row.
 pub const ONE_ROW_W: u32 = 580;
 
@@ -70,7 +77,9 @@ impl Viewer {
             return;
         };
         key.state = keys::state(&key.setup)
-            .map_err(|e| log(&format!("the shortcuts could not be read: {e}")))
+            .map_err(|_| {
+                cosmic_ext_log::warning!("shortcuts-unreadable", "The shortcuts could not be read")
+            })
             .ok();
         key.answered = key.setup.answered();
         self.refit();
@@ -91,8 +100,8 @@ impl Viewer {
     pub fn offer_height(&self) -> u32 {
         match self.offers_key() {
             false => 0,
-            true if self.room < ONE_ROW_W => TWO_ROWS_H,
-            true => ROW_H,
+            true if self.room < ONE_ROW_W => two_rows_h(),
+            true => row_h(),
         }
     }
 
@@ -119,7 +128,9 @@ impl Viewer {
             KeyMessage::Record | KeyMessage::Cancel => Ok(()),
         };
         key.failed = done
-            .map_err(|e| log(&format!("the shortcut was not changed: {e}")))
+            .map_err(|_| {
+                cosmic_ext_log::error!("shortcut-change-failed", "The shortcut was not changed")
+            })
             .is_err();
         self.refresh_key();
         if let Some(key) = &mut self.key {
@@ -155,7 +166,9 @@ impl Viewer {
             _ => keys::install_on(setup, &binding, false).map(drop),
         });
         key.failed = done
-            .map_err(|e| log(&format!("the shortcut was not changed: {e}")))
+            .map_err(|_| {
+                cosmic_ext_log::error!("shortcut-change-failed", "The shortcut was not changed")
+            })
             .is_err();
         self.refresh_key();
     }

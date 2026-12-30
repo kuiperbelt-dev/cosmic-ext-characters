@@ -333,7 +333,7 @@ pub fn watch() {
             }
         });
     if let Err(e) = spawned {
-        crate::log(&format!("windows are not watched: {e}"));
+        cosmic_ext_log::warning!("windows-not-watched", "Windows are not watched: {e}");
         BOARD.publish(Lookup::Unsupported);
     }
 }
