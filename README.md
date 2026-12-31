@@ -2,7 +2,7 @@
 
 # Characters
 
-Quickly insert emoji, currency symbols and accented or special characters without googling for one to copy and paste.
+An emoji and symbol picker. Insert emoji, currency signs and accented letters in any app, or look up any named Unicode character.
 
 [Manual](docs/MANUAL.md) · [kuiperbelt.dev/characters](https://kuiperbelt.dev/characters/) · [What's new](CHANGELOG.md)
 
