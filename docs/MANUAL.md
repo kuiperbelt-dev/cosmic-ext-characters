@@ -113,6 +113,8 @@ Ctrl+C copies the selected emoji and leaves the app alone. To have Enter and cli
 switch **Insert into the app** off in the menu behind the hand button (Ctrl+T, then the arrows and
 Enter), or in the character viewer under View > Settings….
 
+If the popup stays open, what you copy one after another is collected, and one paste gives all of it.
+
 A note at the bottom of the screen reminds you to paste with Ctrl+V. It also appears when an emoji
 could not be inserted and was copied instead.
 
