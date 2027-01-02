@@ -1,33 +1,29 @@
-<img src="res/dev.kuiperbelt.Characters.svg" alt="" width="96" align="right">
+<img src="https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-characters/main/res/dev.kuiperbelt.Characters.svg" alt="" width="96" align="right">
 
 # Characters
 
 An emoji and symbol picker. Insert emoji, currency signs and accented letters in any app, or look up any named Unicode character.
 
-[Manual](docs/MANUAL.md) · [kuiperbelt.dev/characters](https://kuiperbelt.dev/characters/) · [What's new](CHANGELOG.md)
+[Manual](https://github.com/kuiperbelt-dev/cosmic-ext-characters/blob/main/docs/MANUAL.md) · [kuiperbelt.dev/characters](https://kuiperbelt.dev/characters/) · [What's new](https://github.com/kuiperbelt-dev/cosmic-ext-characters/blob/main/CHANGELOG.md)
 
-![The popup with heart typed in and the red heart selected](docs/images/search.png)
+![The popup with heart typed in and the red heart selected](https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-characters/main/docs/images/search.png)
 
 If you miss Control+Command+Space from a Mac, this does the same job on COSMIC. There's also a character viewer with every named Unicode character, for when you need something rare.
 
 ## Install
 
-Add my package source once, and you get updates with the rest of your system:
+For Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Characters needs COSMIC.
+
+On Pop!_OS, Ubuntu and Debian, add my package source once, and you get updates with the rest of your system:
 
 ```sh
-curl -LO https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
+wget https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
 sudo apt install ./kuiperbelt-archive.deb
 sudo apt update
 sudo apt install cosmic-ext-characters
 ```
 
 After that all my apps are in COSMIC Store too.
-
-If you'd rather not add it, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-characters/releases), open a terminal in the folder it's in, and run:
-
-```sh
-sudo apt install ./cosmic-ext-characters_*_amd64.deb
-```
 
 On Fedora:
 
@@ -37,7 +33,7 @@ sudo curl -Lo /etc/yum.repos.d/kuiperbelt.repo \
 sudo dnf install cosmic-ext-characters
 ```
 
-It's for Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Characters needs COSMIC.
+To install without the package source, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-characters/releases), open a terminal in that folder and run `sudo apt install ./cosmic-ext-characters_*_amd64.deb`. The Fedora `.rpm` is on the same page.
 
 ## First steps
 
@@ -87,17 +83,15 @@ just build-release
 sudo just install
 ```
 
-`tools/build-deb.sh` makes the `.deb`. Run it on Ubuntu 24.04 with Rust installed; it gets the rest with `apt`.
-
 ## Feedback and contributing
 
 My apps don't phone home, so I only know what you tell me. What broke, what's missing, what gets on your nerves? [Send feedback](https://kuiperbelt.dev/feedback/) or open an [issue](https://github.com/kuiperbelt-dev/cosmic-ext-characters/issues). Tell me if you like something, too.
 
-If you like to tinker, it's all here. Take Characters apart, build your own version, send me a pull request. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside.
+If you like to tinker, it's all here. Take Characters apart, build your own version, send me a pull request. [docs/DESIGN.md](https://github.com/kuiperbelt-dev/cosmic-ext-characters/blob/main/docs/DESIGN.md) explains how it works inside.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything built into it.
+[GPL-3.0-or-later](https://github.com/kuiperbelt-dev/cosmic-ext-characters/blob/main/LICENSE). [THIRD-PARTY-LICENSES.md](https://github.com/kuiperbelt-dev/cosmic-ext-characters/blob/main/THIRD-PARTY-LICENSES.md) lists everything built into it.
 
 The emoji data comes from Unicode and CLDR, and the short codes from [gemoji](https://github.com/github/gemoji) and [emoji-data](https://github.com/iamcal/emoji-data).
 
